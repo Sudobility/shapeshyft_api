@@ -53,7 +53,17 @@ curl -X POST https://api.shapeshyft.ai/api/v1/users/<uid>/api-keys \
 - **Public** (`/api/v1/ai/*`, `/api/v1/providers/*`) -- AI invocation and provider catalog. The AI routes take a project API key (`sk_live_...`) via `Authorization: Bearer` or `?api_key=`, with an optional per-endpoint IPv4 allowlist.
 - **Admin** (`/api/v1/entities/*`, `/api/v1/users/*`, `/api/v1/ratelimits/*`, `/api/v1/invitations/*`) -- Full CRUD for entities, projects, endpoints, keys, analytics, settings. Accepts a Firebase ID token, a personal `shyft_...` key, **or** an entity `shyftent_...` key (the last is limited to `/entities/*` paths and cannot manage API keys).
 
-Supports 10 LLM providers: OpenAI, Anthropic, Gemini, Groq, Mistral, xAI, DeepSeek, Perplexity, Cohere, LM Studio.
+Use `GET /api/v1/providers/:provider/models` to see the supported models and their input and output capabilities.
+
+| Kind | Input capability | Output capability |
+| --- | --- | --- |
+| Voice | `voiceInput` for speech recognition or understanding | `voiceOutput` for speech synthesis |
+| Audio | `audioInput` for environmental sounds and effects | `audioOutput` for sound-effect generation |
+| Music | `musicInput` for understanding music | `musicOutput` for composition |
+
+For a speech input, declare the schema field as `{"type":"string","format":"binary","contentMediaType":"audio/*","x-audio-kind":"voice"}`. Use `"audio"` for effects or `"music"` for a musical recording. A plain audio data URL still works with existing transcription endpoints.
+
+For generated tracks, set `expects_media_output` to `{"voice":true}`, `{"audio":true}`, or `{"music":true}` and select a matching model. Existing TTS endpoints with `{"audio":true}` continue to produce speech. ElevenLabs responses keep the `audio/mpeg` MIME type and identify the track in `generated_media[].audioKind`.
 
 > Cohere is reached through its OpenAI-compatible Compatibility API
 > (`https://api.cohere.ai/compatibility/v1`), with structured output requested via

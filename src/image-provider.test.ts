@@ -4,8 +4,15 @@ import { createImageProvider } from "./image-provider";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Gemini image output", () => {
-  it("returns inline image bytes as generated media and sends a reference image", async () => {
-    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+  it.each([
+    ["gemini-3.1-flash-image", "v1"],
+    ["gemini-nano-banana-3", "v1beta"],
+    ["gemini-nano-banana-2.1", "v1beta"],
+  ])("generates and edits images with %s", async (model, version) => {
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe(
+        `https://generativelanguage.googleapis.com/${version}/models/${model}:generateContent`
+      );
       const body = JSON.parse(String(init.body)) as {
         contents: Array<{ parts: Array<Record<string, unknown>> }>;
         generationConfig: { responseModalities: string[] };
@@ -35,7 +42,7 @@ describe("Gemini image output", () => {
     const result = await provider.generate({
       prompt: "Turnaround",
       outputSchema: { type: "object" },
-      model: "gemini-3.1-flash-image",
+      model,
       expectsMediaOutput: { image: true },
       media: [
         {
@@ -267,23 +274,32 @@ describe("Ideogram image output", () => {
 });
 
 describe("Recraft image output", () => {
-  it("requests base64 output from the OpenAI-style endpoint", async () => {
-    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
-      expect(url).toBe("https://external.api.recraft.ai/v1/images/generations");
-      const body = JSON.parse(String(init.body)) as { model: string };
-      expect(body.model).toBe("recraftv3");
-      return new Response(JSON.stringify({ data: [{ b64_json: "cmM=" }] }), {
-        status: 200,
+  it.each([
+    ["recraftv3", "image/png", 4],
+    ["recraftv4_1_vector", "image/svg+xml", 8],
+    ["recraftv4_1_flash_v2", "image/png", 0.7],
+  ] as const)(
+    "returns the image format and price for %s",
+    async (model, mimeType, cents) => {
+      const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+        expect(url).toBe(
+          "https://external.api.recraft.ai/v1/images/generations"
+        );
+        const body = JSON.parse(String(init.body)) as { model: string };
+        expect(body.model).toBe(model);
+        return new Response(JSON.stringify({ data: [{ b64_json: "cmM=" }] }), {
+          status: 200,
+        });
       });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const provider = createImageProvider("recraft", { apiKey: "test" });
-    const result = await provider.generate(imageRequest("recraftv3"));
-    expect(result.generatedMedia).toEqual([
-      { type: "image", mimeType: "image/png", data: "cmM=" },
-    ]);
-    expect(result.usage.billedCostCents).toBeCloseTo(4.0);
-  });
+      vi.stubGlobal("fetch", fetchMock);
+      const provider = createImageProvider("recraft", { apiKey: "test" });
+      const result = await provider.generate(imageRequest(model));
+      expect(result.generatedMedia).toEqual([
+        { type: "image", mimeType, data: "cmM=" },
+      ]);
+      expect(result.usage.billedCostCents).toBeCloseTo(cents);
+    }
+  );
 });
 
 describe("Stability AI image output", () => {
@@ -482,6 +498,36 @@ describe("Runway Gen-4 output", () => {
 });
 
 describe("ElevenLabs audio output", () => {
+  it.each([
+    ["music", "music_v2_5", "music", "prompt", 15],
+    ["audio", "eleven_text_to_sound_v3", "sound-generation", "text", 12],
+  ] as const)(
+    "routes %s generation and prices the returned track",
+    async (kind, model, path, field, centsPerMinute) => {
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+        expect(url).toBe(
+          `https://api.elevenlabs.io/v1/${path}?output_format=mp3_44100_128`
+        );
+        expect(JSON.parse(String(init.body))).toEqual({
+          model_id: model,
+          [field]: "a bell",
+        });
+        return new Response(new Uint8Array(16000));
+      });
+      const result = await createImageProvider("elevenlabs", {
+        apiKey: "test",
+      }).generate({
+        ...audioRequest(model, "a bell"),
+        expectsMediaOutput: { [kind]: true },
+      });
+      expect(result.generatedMedia?.[0]).toMatchObject({
+        type: "audio",
+        audioKind: kind,
+      });
+      expect(result.usage.billedCostCents).toBeCloseTo(centsPerMinute / 60);
+    }
+  );
+
   it("posts text with xi-api-key, returns audio bytes, bills per character", async () => {
     const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
       expect(url).toBe(
@@ -503,6 +549,7 @@ describe("ElevenLabs audio output", () => {
     expect(result.generatedMedia).toEqual([
       {
         type: "audio",
+        audioKind: "voice",
         mimeType: "audio/mpeg",
         data: Buffer.from("mp3").toString("base64"),
       },

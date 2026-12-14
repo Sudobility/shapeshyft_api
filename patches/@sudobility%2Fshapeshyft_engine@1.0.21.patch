@@ -1,0 +1,833 @@
+diff --git a/dist/config/providers.js b/dist/config/providers.js
+--- a/dist/config/providers.js
++++ b/dist/config/providers.js
+@@ -327,7 +327,7 @@
+     {
+         id: "elevenlabs",
+         name: "ElevenLabs",
+-        description: "Text-to-speech audio generation",
++        description: "Speech synthesis, sound effects, and music generation",
+         allowsCustomModel: false,
+         defaultModel: "eleven_multilingual_v2",
+         requiresEndpointUrl: false,
+@@ -338,6 +338,7 @@
+ // =============================================================================
+ export const PROVIDER_MODELS = {
+     openai: [
++        "gpt-6.3-astra",
+         // GPT-5.6 family (July 2026) - 1.05M context
+         "gpt-5.6-sol",
+         "gpt-5.6-terra",
+@@ -357,15 +358,12 @@
+         "gpt-4.1-nano",
+         "gpt-4o",
+         "gpt-4o-mini",
+-        // Image generation. gpt-image-2 (Apr 2026) and gpt-image-2.5 (Sep 2026)
+-        // supersede gpt-image-1 (which deprecates 2026-10-23). 2.5 ships as two
+-        // snapshots at the same price: -flare (default, fast, high-volume) and
+-        // -sunburst (flagship, best editing/reference precision). The bare
+-        // "gpt-image-2.5" id is NOT callable — use a snapshot.
++        // Images API generation and editing models.
++        "gpt-image-2.6-sunburst",
++        "gpt-image-2.6-flare",
+         "gpt-image-2.5-sunburst",
+         "gpt-image-2.5-flare",
+         "gpt-image-2",
+-        "gpt-image-1",
+     ],
+     anthropic: [
+         // Current generation
+@@ -392,6 +390,8 @@
+         "gemini-3.1-pro-preview",
+         "gemini-3-flash-preview",
+         // Image generation (Nano Banana)
++        "gemini-nano-banana-3",
++        "gemini-nano-banana-2.1",
+         "gemini-3.1-flash-image",
+         "gemini-3.1-flash-lite-image",
+         "gemini-3-pro-image",
+@@ -543,7 +543,20 @@
+     // the API's rendering_speed; all three hit the ideogram-3 endpoint.
+     ideogram: ["ideogram-3", "ideogram-3-turbo", "ideogram-3-quality"],
+     // Recraft -- https://www.recraft.ai/docs/api-reference
+-    recraft: ["recraftv3", "recraftv3_vector", "recraftv2"],
++    recraft: [
++        "recraftv4_1",
++        "recraftv4_1_flash_v2",
++        "recraftv4_1_pro",
++        "recraftv4_1_vector",
++        "recraftv4_1_pro_vector",
++        "recraftv4_1_utility",
++        "recraftv4_1_utility_pro",
++        "recraftv4_1_utility_vector",
++        "recraftv4_1_utility_pro_vector",
++        "recraftv3",
++        "recraftv3_vector",
++        "recraftv2",
++    ],
+     // Stability AI -- https://docs.stability.ai/api-reference. ultra/core are
+     // their own endpoints; sd3.5-* hit /sd3 with a model field.
+     stability: [
+@@ -594,6 +607,8 @@
+     pika: ["pika/pika-2.5/text-to-video", "pika/pika-2.5/image-to-video"],
+     // ElevenLabs text-to-speech -- https://elevenlabs.io/docs
+     elevenlabs: [
++        "music_v2_5",
++        "eleven_text_to_sound_v3",
+         "eleven_multilingual_v2",
+         "eleven_v4",
+         "eleven_v3",
+@@ -605,6 +620,16 @@
+ // =============================================================================
+ export const MODEL_CAPABILITIES = {
+     // OpenAI — https://developers.openai.com/api/docs/models
++    "gpt-6.3-astra": {
++        visionInput: true,
++        audioInput: false,
++        videoInput: false,
++        imageOutput: false,
++        audioOutput: false,
++        videoOutput: false,
++        webSearch: true,
++        mediaFormats: { imageFormats: ["url", "base64"] },
++    },
+     "gpt-5.6-sol": {
+         visionInput: true,
+         audioInput: false,
+@@ -764,6 +789,24 @@
+     // gpt-image-2 / gpt-image-2.5 share gpt-image-1's shape: reference images in
+     // via images/edits (visionInput), base64 image out. 2.5 accepts up to 16
+     // reference images per call.
++    "gpt-image-2.6-flare": {
++        visionInput: true,
++        audioInput: false,
++        videoInput: false,
++        imageOutput: true,
++        audioOutput: false,
++        videoOutput: false,
++        mediaFormats: { imageFormats: ["base64"] },
++    },
++    "gpt-image-2.6-sunburst": {
++        visionInput: true,
++        audioInput: false,
++        videoInput: false,
++        imageOutput: true,
++        audioOutput: false,
++        videoOutput: false,
++        mediaFormats: { imageFormats: ["base64"] },
++    },
+     "gpt-image-2": {
+         visionInput: true,
+         audioInput: false,
+@@ -885,6 +928,8 @@
+     // Google Gemini — https://ai.google.dev/gemini-api/docs/models
+     "gemini-3.7-flash": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -899,6 +944,8 @@
+     },
+     "gemini-3.6-flash": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -913,6 +960,8 @@
+     },
+     "gemini-3.5-flash": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -927,6 +976,8 @@
+     },
+     "gemini-3.5-flash-lite": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -940,6 +991,8 @@
+     },
+     "gemini-3.1-flash-lite": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -953,6 +1006,8 @@
+     },
+     "gemini-3.1-pro-preview": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -967,6 +1022,8 @@
+     },
+     "gemini-3-flash-preview": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -978,6 +1035,24 @@
+             videoFormats: ["url", "base64", "gcs"],
+         },
+     },
++    "gemini-nano-banana-2.1": {
++        visionInput: true,
++        audioInput: false,
++        videoInput: false,
++        imageOutput: true,
++        audioOutput: false,
++        videoOutput: false,
++        mediaFormats: { imageFormats: ["base64"] },
++    },
++    "gemini-nano-banana-3": {
++        visionInput: true,
++        audioInput: false,
++        videoInput: false,
++        imageOutput: true,
++        audioOutput: false,
++        videoOutput: false,
++        mediaFormats: { imageFormats: ["base64"] },
++    },
+     "gemini-3.1-flash-image": {
+         visionInput: true,
+         audioInput: false,
+@@ -1007,6 +1082,8 @@
+     },
+     "gemini-2.5-pro": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -1020,6 +1097,8 @@
+     },
+     "gemini-2.5-flash": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -1033,6 +1112,8 @@
+     },
+     "gemini-2.5-flash-lite": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: true,
+         imageOutput: false,
+@@ -1055,10 +1136,13 @@
+     },
+     "gemini-2.5-flash-native-audio-preview-12-2025": {
+         visionInput: true,
++        voiceInput: true,
++        musicInput: true,
+         audioInput: true,
+         videoInput: false,
+         imageOutput: false,
+-        audioOutput: true,
++        voiceOutput: false, // Speech output requires the Gemini Live API.
++        audioOutput: false,
+         videoOutput: false,
+         mediaFormats: {
+             imageFormats: ["url", "base64", "gcs"],
+@@ -1294,21 +1378,25 @@
+     },
+     "whisper-large-v3": {
+         visionInput: false,
+-        audioInput: true,
+-        videoInput: false,
+-        imageOutput: false,
+-        audioOutput: false,
+-        videoOutput: false,
+-        mediaFormats: { audioFormats: ["file"] },
++        voiceInput: true,
++        musicInput: false,
++        audioInput: false,
++        videoInput: false,
++        imageOutput: false,
++        audioOutput: false,
++        videoOutput: false,
++        mediaFormats: { audioFormats: ["base64", "file"] },
+     },
+     "whisper-large-v3-turbo": {
+         visionInput: false,
+-        audioInput: true,
+-        videoInput: false,
+-        imageOutput: false,
+-        audioOutput: false,
+-        videoOutput: false,
+-        mediaFormats: { audioFormats: ["file"] },
++        voiceInput: true,
++        musicInput: false,
++        audioInput: false,
++        videoInput: false,
++        imageOutput: false,
++        audioOutput: false,
++        videoOutput: false,
++        mediaFormats: { audioFormats: ["base64", "file"] },
+     },
+     // xAI — https://docs.x.ai/docs/models
+     "grok-4.6": {
+@@ -1699,7 +1787,47 @@
+             mediaFormats: { imageFormats: ["base64"] },
+         },
+     ])),
+-    // Audio-generation models (text-to-speech): audio out, no media in.
++    // Recraft generation through this adapter accepts a text prompt.
++    ...Object.fromEntries([
++        "recraftv4_1",
++        "recraftv4_1_flash_v2",
++        "recraftv4_1_pro",
++        "recraftv4_1_vector",
++        "recraftv4_1_pro_vector",
++        "recraftv4_1_utility",
++        "recraftv4_1_utility_pro",
++        "recraftv4_1_utility_vector",
++        "recraftv4_1_utility_pro_vector",
++    ].map(id => [
++        id,
++        { visionInput: false, imageOutput: true },
++    ])),
++    // Sound generation from text, classified by the track the endpoint returns.
++    music_v2_5: {
++        visionInput: false,
++        videoInput: false,
++        imageOutput: false,
++        videoOutput: false,
++        musicOutput: true,
++        audioOutput: false,
++        voiceOutput: false,
++        musicInput: false,
++        audioInput: false,
++        voiceInput: false,
++    },
++    eleven_text_to_sound_v3: {
++        visionInput: false,
++        videoInput: false,
++        imageOutput: false,
++        videoOutput: false,
++        audioOutput: true,
++        voiceOutput: false,
++        musicOutput: false,
++        musicInput: false,
++        audioInput: false,
++        voiceInput: false,
++    },
++    // Text-to-speech produces a voice track.
+     ...Object.fromEntries([
+         "eleven_multilingual_v2",
+         "eleven_v4",
+@@ -1712,7 +1840,8 @@
+             audioInput: false,
+             videoInput: false,
+             imageOutput: false,
+-            audioOutput: true,
++            voiceOutput: true,
++            audioOutput: false,
+             videoOutput: false,
+         },
+     ])),
+@@ -1753,11 +1882,26 @@
+     ],
+ };
+ export const MODEL_PRICING = {
++    // ElevenLabs API list rates, cents per minute of generated track.
++    music_v2_5: { input: 0, output: 0, audioOutput: 15 },
++    eleven_text_to_sound_v3: { input: 0, output: 0, audioOutput: 12 },
+     // OpenAI — https://developers.openai.com/api/docs/pricing
+     // Cached input is 0.1x. GPT-5.6 also bills cache writes at 1.25x input.
+     // web_search_preview: $10 / 1K calls on reasoning models (GPT-5 family),
+     // $25 / 1K on GPT-4.1 and GPT-4o.
+     // Sol is on promotion "at least through November 21, 2026"; list is 500 / 3000.
++    "gpt-6.3-astra": {
++        input: 800,
++        output: 4000,
++        cachedInput: 40,
++        cacheWriteInput: 1000,
++        longContext: {
++            minPromptTokens: 272_001,
++            input: 1600,
++            output: 6000,
++            cachedInput: 80,
++        },
++    },
+     "gpt-5.6-sol": {
+         input: 400,
+         output: 2000,
+@@ -1832,6 +1976,20 @@
+     // gpt-image-2.5 (-flare and -sunburst, same rates): text in $5/1M, image in
+     // $8/1M, image-output tokens $30/1M — cheaper than v1/v2. Token usage drives
+     // the estimate; imageOutput (~$0.03 medium 1024^2) is the per-image fallback.
++    "gpt-image-2.6-sunburst": {
++        input: 500,
++        output: 3000,
++        cachedInput: 125,
++        imageInput: 0.8,
++        imageOutput: 3,
++    },
++    "gpt-image-2.6-flare": {
++        input: 500,
++        output: 3000,
++        cachedInput: 125,
++        imageInput: 0.8,
++        imageOutput: 3,
++    },
+     "gpt-image-2.5-flare": {
+         input: 500,
+         output: 3000,
+@@ -1951,6 +2109,18 @@
+         output: 300,
+         cachedInput: 5,
+         audioTokenInput: 100,
++    },
++    "gemini-nano-banana-3": {
++        input: 150,
++        output: 3000,
++        reasoningTokens: 750,
++        imageOutput: 3.36,
++    },
++    "gemini-nano-banana-2.1": {
++        input: 150,
++        output: 3000,
++        reasoningTokens: 750,
++        imageOutput: 3.36,
+     },
+     "gemini-3.1-flash-image": { input: 50, output: 300, imageOutput: 6.7 }, // Nano Banana 2; per image at 1K (4.5 at 0.5K, 10.1 at 2K, 15.1 at 4K)
+     "gemini-3.1-flash-lite-image": { input: 25, output: 150, imageOutput: 3.36 }, // Nano Banana 2 Lite; per image at 1K
+@@ -2191,6 +2361,15 @@
+     "ideogram-3-turbo": { input: 0, output: 0, imageOutput: 3.0 }, // Turbo $0.03
+     "ideogram-3-quality": { input: 0, output: 0, imageOutput: 9.0 }, // Quality $0.09
+     // Recraft -- https://www.recraft.ai/docs/api-reference/pricing
++    recraftv4_1: { input: 0, output: 0, imageOutput: 3.5 },
++    recraftv4_1_flash_v2: { input: 0, output: 0, imageOutput: 0.7 },
++    recraftv4_1_pro: { input: 0, output: 0, imageOutput: 21 },
++    recraftv4_1_vector: { input: 0, output: 0, imageOutput: 8 },
++    recraftv4_1_pro_vector: { input: 0, output: 0, imageOutput: 30 },
++    recraftv4_1_utility: { input: 0, output: 0, imageOutput: 3.5 },
++    recraftv4_1_utility_pro: { input: 0, output: 0, imageOutput: 21 },
++    recraftv4_1_utility_vector: { input: 0, output: 0, imageOutput: 8 },
++    recraftv4_1_utility_pro_vector: { input: 0, output: 0, imageOutput: 30 },
+     recraftv3: { input: 0, output: 0, imageOutput: 4.0 }, // $0.04 raster
+     recraftv3_vector: { input: 0, output: 0, imageOutput: 8.0 }, // $0.08 vector
+     recraftv2: { input: 0, output: 0, imageOutput: 2.2 }, // $0.022 raster
+diff --git a/dist/core/payload.d.ts b/dist/core/payload.d.ts
+--- a/dist/core/payload.d.ts
++++ b/dist/core/payload.d.ts
+@@ -26,6 +26,8 @@
+     expectsMediaOutput?: {
+         image?: boolean;
+         audio?: boolean;
++        voice?: boolean;
++        music?: boolean;
+         video?: boolean;
+     };
+ }
+diff --git a/dist/core/payload.js b/dist/core/payload.js
+--- a/dist/core/payload.js
++++ b/dist/core/payload.js
+@@ -17,7 +17,7 @@
+  * OpenAI models that reject `max_tokens`: the reasoning-era families, matched
+  * on the family prefix so the next member is covered the day it ships.
+  */
+-const REQUIRES_MAX_COMPLETION_TOKENS = /^(gpt-5|o[1-9])/i;
++const REQUIRES_MAX_COMPLETION_TOKENS = /^(gpt-[56]|o[1-9])/i;
+ /** What to call the output cap for this provider and model. */
+ export function tokenLimitParamFor(isOpenAi, model) {
+     return isOpenAi && REQUIRES_MAX_COMPLETION_TOKENS.test(model)
+@@ -111,8 +111,8 @@
+     // Audio output only when the endpoint expects it and the model makes it.
+     // V1: voice and format are fixed.
+     const audioOutput = !dialect.plainUserContent &&
+-        input.expectsMediaOutput?.audio === true &&
+-        getModelCapabilities(input.model).audioOutput === true;
++        (input.expectsMediaOutput?.voice || input.expectsMediaOutput?.audio) &&
++        getModelCapabilities(input.model).voiceOutput === true;
+     return {
+         model: input.model,
+         messages,
+diff --git a/dist/lib/api-helper.d.ts b/dist/lib/api-helper.d.ts
+--- a/dist/lib/api-helper.d.ts
++++ b/dist/lib/api-helper.d.ts
+@@ -15,6 +15,8 @@
+     expectsMediaOutput?: {
+         image?: boolean;
+         audio?: boolean;
++        voice?: boolean;
++        music?: boolean;
+         video?: boolean;
+     };
+ }
+diff --git a/dist/lib/capability-validator.d.ts b/dist/lib/capability-validator.d.ts
+--- a/dist/lib/capability-validator.d.ts
++++ b/dist/lib/capability-validator.d.ts
+@@ -13,6 +13,8 @@
+     expectsOutput: {
+         image?: boolean;
+         audio?: boolean;
++        voice?: boolean;
++        music?: boolean;
+         video?: boolean;
+     };
+ }
+diff --git a/dist/lib/capability-validator.js b/dist/lib/capability-validator.js
+--- a/dist/lib/capability-validator.js
++++ b/dist/lib/capability-validator.js
+@@ -41,8 +41,14 @@
+         if (media.type === "image" && caps.visionInput === false) {
+             errors.push(`Model ${ctx.model} does not support image input`);
+         }
+-        if (media.type === "audio" && caps.audioInput === false) {
+-            errors.push(`Model ${ctx.model} does not support audio input`);
++        if (media.type === "audio") {
++            // A bare audio MIME type predates semantic kinds and can carry speech or music.
++            const supported = media.audioKind
++                ? (caps[`${media.audioKind}Input`] ??
++                    (caps.audioInput === false ? false : undefined))
++                : caps.voiceInput || caps.musicInput || caps.audioInput;
++            if (supported === false)
++                errors.push(`Model ${ctx.model} does not support ${media.audioKind ?? "audio"} input`);
+         }
+         if (media.type === "video" && caps.videoInput === false) {
+             errors.push(`Model ${ctx.model} does not support video input`);
+@@ -91,6 +97,12 @@
+     if (ctx.expectsOutput.image && caps.imageOutput === false) {
+         errors.push(`Model ${ctx.model} does not support image generation`);
+     }
++    for (const kind of ["voice", "music"]) {
++        if (ctx.expectsOutput[kind] &&
++            caps[`${kind}Output`] !== true &&
++            Object.keys(caps).length)
++            errors.push(`Model ${ctx.model} does not support ${kind} generation`);
++    }
+     if (ctx.expectsOutput.audio && caps.audioOutput === false) {
+         errors.push(`Model ${ctx.model} does not support audio generation`);
+     }
+diff --git a/dist/lib/media-utils.d.ts b/dist/lib/media-utils.d.ts
+--- a/dist/lib/media-utils.d.ts
++++ b/dist/lib/media-utils.d.ts
+@@ -1,7 +1,7 @@
+ /**
+  * Media utilities for extracting and parsing media from input data.
+  */
+-import type { MediaContent } from "../types/index.js";
++import type { MediaContent, JsonSchema } from "../types/index.js";
+ export interface ExtractedMedia {
+     /** Input data with media fields replaced by placeholders */
+     cleanedInput: Record<string, unknown>;
+@@ -30,6 +30,6 @@
+  * Extract media from input data.
+  * Returns cleaned input (with placeholders) and extracted media array.
+  */
+-export declare function extractMediaFromInput(input: Record<string, unknown>): ExtractionResult;
++export declare function extractMediaFromInput(input: Record<string, unknown>, schema?: JsonSchema): ExtractionResult;
+ export {};
+ //# sourceMappingURL=media-utils.d.ts.mapdiff --git a/dist/lib/media-utils.js b/dist/lib/media-utils.js
+--- a/dist/lib/media-utils.js
++++ b/dist/lib/media-utils.js
+@@ -90,9 +90,16 @@
+  * Recursively extract media from input data.
+  * Replaces media fields with placeholders like "[Image: fieldName]".
+  */
+-function extractFromObject(data, media, errors, path = "") {
++function annotateAudio(media, schema) {
++    const kind = schema?.["x-audio-kind"];
++    if (media.type === "audio" &&
++        (kind === "audio" || kind === "voice" || kind === "music"))
++        media.audioKind = kind;
++}
++function extractFromObject(data, media, errors, schema, path = "") {
+     const result = {};
+     for (const [key, value] of Object.entries(data)) {
++        const property = schema?.properties?.[key];
+         const fieldPath = path ? `${path}.${key}` : key;
+         if (isMediaValue(value)) {
+             // Try to parse as data URL first
+@@ -106,6 +113,7 @@
+                 result[key] = value; // Keep original on error
+             }
+             else if (parseResult.media) {
++                annotateAudio(parseResult.media, property);
+                 media.push(parseResult.media);
+                 // Replace with placeholder
+                 const typeLabel = parseResult.media.type.charAt(0).toUpperCase() +
+@@ -120,7 +128,7 @@
+             // Recursively handle arrays
+             result[key] = value.map((item, index) => {
+                 if (typeof item === "object" && item !== null) {
+-                    return extractFromObject(item, media, errors, `${fieldPath}[${index}]`);
++                    return extractFromObject(item, media, errors, property?.items, `${fieldPath}[${index}]`);
+                 }
+                 if (isMediaValue(item)) {
+                     const itemPath = `${fieldPath}[${index}]`;
+@@ -133,6 +141,7 @@
+                         return item;
+                     }
+                     else if (parseResult.media) {
++                        annotateAudio(parseResult.media, property?.items);
+                         media.push(parseResult.media);
+                         const typeLabel = parseResult.media.type.charAt(0).toUpperCase() +
+                             parseResult.media.type.slice(1);
+@@ -144,7 +153,7 @@
+         }
+         else if (typeof value === "object" && value !== null) {
+             // Recursively handle nested objects
+-            result[key] = extractFromObject(value, media, errors, fieldPath);
++            result[key] = extractFromObject(value, media, errors, property, fieldPath);
+         }
+         else {
+             result[key] = value;
+@@ -156,10 +165,10 @@
+  * Extract media from input data.
+  * Returns cleaned input (with placeholders) and extracted media array.
+  */
+-export function extractMediaFromInput(input) {
++export function extractMediaFromInput(input, schema) {
+     const media = [];
+     const errors = [];
+-    const cleanedInput = extractFromObject(input, media, errors);
++    const cleanedInput = extractFromObject(input, media, errors, schema);
+     if (errors.length > 0) {
+         return { error: errors.join("; ") };
+     }
+diff --git a/dist/services/llm/types.d.ts b/dist/services/llm/types.d.ts
+--- a/dist/services/llm/types.d.ts
++++ b/dist/services/llm/types.d.ts
+@@ -24,6 +24,8 @@
+     expectsMediaOutput?: {
+         image?: boolean;
+         audio?: boolean;
++        music?: boolean;
++        voice?: boolean;
+         video?: boolean;
+     };
+     /** Enable web search (OpenAI Responses API) */
+diff --git a/dist/types/index.d.ts b/dist/types/index.d.ts
+--- a/dist/types/index.d.ts
++++ b/dist/types/index.d.ts
+@@ -11,13 +11,15 @@
+ /**
+  * Media type for multimodal content
+  */
++/** Semantic purpose of an audio file; its wire MIME type remains audio/*. */
++export type AudioKind = "voice" | "audio" | "music";
+ export type MediaType = "image" | "audio" | "video";
+ /** OpenAI model options (verified 2026-08-18) */
+-export type OpenAiModel = "gpt-5.6-sol" | "gpt-5.6-terra" | "gpt-5.6-luna" | "gpt-5.5" | "gpt-5.4" | "gpt-5.4-mini" | "gpt-5.4-nano" | "gpt-5" | "gpt-5-mini" | "gpt-5-nano" | "gpt-4.1" | "gpt-4.1-mini" | "gpt-4.1-nano" | "gpt-4o" | "gpt-4o-mini";
++export type OpenAiModel = "gpt-6.3-astra" | "gpt-image-2.6-sunburst" | "gpt-image-2.6-flare" | "gpt-image-2.5-sunburst" | "gpt-image-2.5-flare" | "gpt-image-2" | "gpt-5.6-sol" | "gpt-5.6-terra" | "gpt-5.6-luna" | "gpt-5.5" | "gpt-5.4" | "gpt-5.4-mini" | "gpt-5.4-nano" | "gpt-5" | "gpt-5-mini" | "gpt-5-nano" | "gpt-4.1" | "gpt-4.1-mini" | "gpt-4.1-nano" | "gpt-4o" | "gpt-4o-mini";
+ /** Anthropic model options (verified 2026-08-18) */
+ export type AnthropicModel = "claude-fable-5" | "claude-opus-5" | "claude-sonnet-5" | "claude-haiku-4-5" | "claude-opus-4-8" | "claude-opus-4-7" | "claude-opus-4-6" | "claude-sonnet-4-6" | "claude-opus-4-5-20251101" | "claude-sonnet-4-5-20250929";
+ /** Google Gemini model options (verified 2026-08-18) */
+-export type GeminiModel = "gemini-3.7-flash" | "gemini-3.6-flash" | "gemini-3.5-flash" | "gemini-3.5-flash-lite" | "gemini-3.1-flash-lite" | "gemini-3.1-pro-preview" | "gemini-3-flash-preview" | "gemini-3.1-flash-image" | "gemini-3.1-flash-lite-image" | "gemini-3-pro-image" | "gemini-2.5-pro" | "gemini-2.5-flash" | "gemini-2.5-flash-lite" | "gemini-2.5-flash-image" | "gemini-2.5-flash-native-audio-preview-12-2025" | "veo-3.1-generate-preview" | "veo-3.1-lite-generate-preview";
++export type GeminiModel = "gemini-3.7-flash" | "gemini-3.6-flash" | "gemini-3.5-flash" | "gemini-3.5-flash-lite" | "gemini-3.1-flash-lite" | "gemini-3.1-pro-preview" | "gemini-3-flash-preview" | "gemini-nano-banana-3" | "gemini-nano-banana-2.1" | "gemini-3.1-flash-image" | "gemini-3.1-flash-lite-image" | "gemini-3-pro-image" | "gemini-2.5-pro" | "gemini-2.5-flash" | "gemini-2.5-flash-lite" | "gemini-2.5-flash-image" | "gemini-2.5-flash-native-audio-preview-12-2025" | "veo-3.1-generate-preview" | "veo-3.1-lite-generate-preview";
+ /** Mistral AI model options (verified 2026-08-18) */
+ export type MistralModel = "mistral-large-latest" | "mistral-large-2512" | "mistral-medium-latest" | "mistral-small-latest" | "mistral-small-2603" | "ministral-14b-2512" | "ministral-8b-2512" | "ministral-3b-2512" | "codestral-latest" | "codestral-2508";
+ /** Cohere model options (verified 2026-08-18) */
+@@ -71,7 +73,7 @@
+  * body field; `_vector` variants emit SVG/vector output.
+  * @see https://www.recraft.ai/docs/api-reference/models/recraft-v3
+  */
+-export type RecraftModel = "recraftv3" | "recraftv3_vector" | "recraftv2";
++export type RecraftModel = "recraftv4_1" | "recraftv4_1_flash_v2" | "recraftv4_1_pro" | "recraftv4_1_vector" | "recraftv4_1_pro_vector" | "recraftv4_1_utility" | "recraftv4_1_utility_pro" | "recraftv4_1_utility_vector" | "recraftv4_1_utility_pro_vector" | "recraftv3" | "recraftv3_vector" | "recraftv2";
+ /**
+  * Stability AI image models (verified 2026-11-23 against docs.stability.ai).
+  * `stable-image-ultra`/`-core` are their own endpoints; the `sd3.5-*` ids hit
+@@ -125,7 +127,7 @@
+  * ElevenLabs text-to-speech models (verified 2026-11-23 against elevenlabs.io).
+  * The adapter sends a default voice; billing is per character.
+  */
+-export type ElevenLabsModel = "eleven_multilingual_v2" | "eleven_v4" | "eleven_v3" | "eleven_flash_v2_5";
++export type ElevenLabsModel = "music_v2_5" | "eleven_text_to_sound_v3" | "eleven_multilingual_v2" | "eleven_v4" | "eleven_v3" | "eleven_flash_v2_5";
+ /** Union of all model types */
+ export type LlmModel = OpenAiModel | AnthropicModel | GeminiModel | MistralModel | CohereModel | GroqModel | XaiModel | DeepSeekModel | PerplexityModel | JevModel | BytedanceModel | BflModel | IdeogramModel | RecraftModel | StabilityModel | FalModel | LeonardoModel | LumaModel | AlibabaModel | RunwayModel | KlingModel | MinimaxModel | PikaModel | ElevenLabsModel | LlmServerModel;
+ /** List of available providers */
+@@ -177,6 +179,10 @@
+  * false = not supported
+  */
+ export interface ModelCapabilities {
++    voiceInput?: boolean;
++    voiceOutput?: boolean;
++    musicInput?: boolean;
++    musicOutput?: boolean;
+     visionInput?: boolean;
+     audioInput?: boolean;
+     videoInput?: boolean;
+@@ -191,6 +197,7 @@
+  * Used to pass media to multimodal models.
+  */
+ export interface MediaContent {
++    audioKind?: AudioKind;
+     /** Type of media */
+     type: MediaType;
+     /** Format of the data */
+@@ -207,6 +214,7 @@
+  * Returned when models generate images, audio, or video.
+  */
+ export interface GeneratedMedia {
++    audioKind?: AudioKind;
+     /** Type of generated media */
+     type: MediaType;
+     /** MIME type of the generated media */
+@@ -218,6 +226,10 @@
+  * Required capabilities detected from a schema
+  */
+ export interface RequiredCapabilities {
++    voiceInput?: boolean;
++    voiceOutput?: boolean;
++    musicInput?: boolean;
++    musicOutput?: boolean;
+     visionInput?: boolean;
+     audioInput?: boolean;
+     videoInput?: boolean;
+@@ -229,7 +241,7 @@
+  * Detect required capabilities from input and output schemas.
+  * Returns which media capabilities are required.
+  */
+-export declare function detectRequiredCapabilities(inputSchema?: Record<string, unknown> | null, outputSchema?: Record<string, unknown> | null): RequiredCapabilities;
++export declare function detectRequiredCapabilities(inputSchema?: Record<string, unknown> | null, outputSchema?: Record<string, unknown> | null, includeUnclassifiedAudio?: boolean): RequiredCapabilities;
+ /**
+  * Model pricing structure with multimodal support.
+  * All costs are in cents.
+@@ -333,6 +345,7 @@
+  */
+ export declare function formatCostPerMillion(pricing: ModelPricing): string;
+ export interface JsonSchema {
++    "x-audio-kind"?: AudioKind;
+     type?: string;
+     properties?: Record<string, JsonSchema>;
+     items?: JsonSchema;
+@@ -399,6 +412,8 @@
+  * Used to configure models like GPT-4o (audio), Imagen (images), Veo (video).
+  */
+ export interface MediaOutputConfig {
++    voice?: boolean;
++    music?: boolean;
+     /** Whether the endpoint expects audio output */
+     audio?: boolean;
+     /** Whether the endpoint expects image output */
+diff --git a/dist/types/index.js b/dist/types/index.js
+--- a/dist/types/index.js
++++ b/dist/types/index.js
+@@ -42,6 +42,12 @@
+  */
+ export const PROVIDER_MODELS = {
+     openai: [
++        "gpt-6.3-astra",
++        "gpt-image-2.6-sunburst",
++        "gpt-image-2.6-flare",
++        "gpt-image-2.5-sunburst",
++        "gpt-image-2.5-flare",
++        "gpt-image-2",
+         "gpt-5.6-sol",
+         "gpt-5.6-terra",
+         "gpt-5.6-luna",
+@@ -78,6 +84,8 @@
+         "gemini-3.1-flash-lite",
+         "gemini-3.1-pro-preview",
+         "gemini-3-flash-preview",
++        "gemini-nano-banana-3",
++        "gemini-nano-banana-2.1",
+         "gemini-3.1-flash-image",
+         "gemini-3.1-flash-lite-image",
+         "gemini-3-pro-image",
+@@ -169,7 +177,20 @@
+         "flux-3-image",
+     ],
+     ideogram: ["ideogram-3", "ideogram-3-turbo", "ideogram-3-quality"],
+-    recraft: ["recraftv3", "recraftv3_vector", "recraftv2"],
++    recraft: [
++        "recraftv4_1",
++        "recraftv4_1_flash_v2",
++        "recraftv4_1_pro",
++        "recraftv4_1_vector",
++        "recraftv4_1_pro_vector",
++        "recraftv4_1_utility",
++        "recraftv4_1_utility_pro",
++        "recraftv4_1_utility_vector",
++        "recraftv4_1_utility_pro_vector",
++        "recraftv3",
++        "recraftv3_vector",
++        "recraftv2",
++    ],
+     stability: [
+         "stable-image-ultra",
+         "stable-image-core",
+@@ -218,6 +239,8 @@
+         "pika/pika-2.5/image-to-video",
+     ],
+     elevenlabs: [
++        "music_v2_5",
++        "eleven_text_to_sound_v3",
+         "eleven_multilingual_v2",
+         "eleven_v4",
+         "eleven_v3",
+@@ -269,7 +292,13 @@
+     if (typeof contentMediaType === "string") {
+         const mediaType = detectMediaType(contentMediaType);
+         if (mediaType) {
+-            result.add(mediaType);
++            const kind = schema["x-audio-kind"];
++            if (mediaType !== "audio")
++                result.add(mediaType);
++            else if (kind === "voice" || kind === "music" || kind === "audio")
++                result.add(kind);
++            else
++                result.add("unclassifiedAudio");
+         }
+     }
+     // Recurse into properties
+@@ -291,7 +320,7 @@
+  * Detect required capabilities from input and output schemas.
+  * Returns which media capabilities are required.
+  */
+-export function detectRequiredCapabilities(inputSchema, outputSchema) {
++export function detectRequiredCapabilities(inputSchema, outputSchema, includeUnclassifiedAudio = true) {
+     const result = {};
+     // Scan input schema for required input capabilities
+     if (inputSchema) {
+@@ -299,7 +328,12 @@
+         scanSchemaForMediaTypes(inputSchema, inputMediaTypes);
+         if (inputMediaTypes.has("image"))
+             result.visionInput = true;
+-        if (inputMediaTypes.has("audio"))
++        if (inputMediaTypes.has("voice"))
++            result.voiceInput = true;
++        if (inputMediaTypes.has("music"))
++            result.musicInput = true;
++        if (inputMediaTypes.has("audio") ||
++            (includeUnclassifiedAudio && inputMediaTypes.has("unclassifiedAudio")))
+             result.audioInput = true;
+         if (inputMediaTypes.has("video"))
+             result.videoInput = true;
+@@ -310,7 +344,12 @@
+         scanSchemaForMediaTypes(outputSchema, outputMediaTypes);
+         if (outputMediaTypes.has("image"))
+             result.imageOutput = true;
+-        if (outputMediaTypes.has("audio"))
++        if (outputMediaTypes.has("voice"))
++            result.voiceOutput = true;
++        if (outputMediaTypes.has("music"))
++            result.musicOutput = true;
++        if (outputMediaTypes.has("audio") ||
++            (includeUnclassifiedAudio && outputMediaTypes.has("unclassifiedAudio")))
+             result.audioOutput = true;
+         if (outputMediaTypes.has("video"))
+             result.videoOutput = true;

@@ -1,6 +1,7 @@
 import {
   createLLMProvider,
   getModelPricing,
+  getModelCapabilities,
 } from "@sudobility/shapeshyft_engine";
 
 type Provider = ReturnType<typeof createLLMProvider>;
@@ -9,14 +10,14 @@ type Response = Awaited<ReturnType<Provider["generate"]>>;
 type Config = Parameters<typeof createLLMProvider>[1];
 type LlmProvider = Response["provider"];
 type MediaKind = "image" | "audio" | "video";
-type GeneratedImage = { type: MediaKind; mimeType: string; data: string };
+type GeneratedImage = NonNullable<Response["generatedMedia"]>[number];
 
 /**
  * Add media output (image, audio, video) for providers whose generation path is
  * not in the shared engine. Gemini, OpenAI and xAI are full LLM providers whose
  * media path is layered on here; the dedicated media vendors (ByteDance
  * Seedream, Black Forest Labs FLUX, Ideogram, Recraft, Stability, fal.ai,
- * Leonardo, Luma, Alibaba Qwen-Image, Runway for image; ElevenLabs for audio;
+ * Leonardo, Luma, Alibaba Qwen-Image, Runway for image; ElevenLabs for speech, effects and music;
  * Kling, MiniMax, Pika for video) have no text path -- the engine returns a
  * media-only stub and this wrapper makes their real API calls.
  *
@@ -59,14 +60,30 @@ export const createImageProvider: typeof createLLMProvider = (
       return wrapMediaGenerate(base, r => generateRunwayImage(r, config));
     // Audio
     case "elevenlabs":
-      return wrapMediaGenerate(base, r => generateElevenLabsAudio(r, config));
+      return wrapMediaGenerate(
+        base,
+        r => generateElevenLabsAudio(r, config),
+        "audio"
+      );
     // Video
     case "kling":
-      return wrapMediaGenerate(base, r => generateKlingVideo(r, config));
+      return wrapMediaGenerate(
+        base,
+        r => generateKlingVideo(r, config),
+        "video"
+      );
     case "minimax":
-      return wrapMediaGenerate(base, r => generateMinimaxVideo(r, config));
+      return wrapMediaGenerate(
+        base,
+        r => generateMinimaxVideo(r, config),
+        "video"
+      );
     case "pika":
-      return wrapMediaGenerate(base, r => generatePikaVideo(r, config));
+      return wrapMediaGenerate(
+        base,
+        r => generatePikaVideo(r, config),
+        "video"
+      );
     default:
       return base;
   }
@@ -178,16 +195,17 @@ function imageResponse(
  */
 function wrapMediaGenerate(
   base: Provider,
-  generateMedia: (request: Request) => Promise<Response>
+  generateMedia: (request: Request) => Promise<Response>,
+  kind: MediaKind = "image"
 ): Provider {
   return new Proxy(base, {
     get(target, property) {
       if (property === "generate")
         return (request: Request) => {
           const out = request.expectsMediaOutput;
-          return out?.image || out?.audio || out?.video
-            ? generateMedia(request)
-            : target.generate(request);
+          const selected =
+            out?.[kind] || (kind === "audio" && (out?.voice || out?.music));
+          return selected ? generateMedia(request) : target.generate(request);
         };
       const value = Reflect.get(target, property, target);
       return typeof value === "function" ? value.bind(target) : value;
@@ -202,7 +220,9 @@ async function generateGeminiImage(
 ): Promise<Response> {
   if (!config.apiKey) throw new Error("Gemini API key is required");
   const model = request.model ?? config.model ?? "";
-  if (!model.includes("image"))
+  const nanoBanana =
+    model === "gemini-nano-banana-3" || model === "gemini-nano-banana-2.1";
+  if (!model.includes("image") && !nanoBanana)
     throw new Error(`${model} is not an image generation model`);
   const parts: Array<Record<string, unknown>> = [];
   for (const media of request.media ?? []) {
@@ -217,7 +237,7 @@ async function generateGeminiImage(
   });
   const started = Date.now();
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1/models/${encodeURIComponent(model)}:generateContent`,
+    `https://generativelanguage.googleapis.com/${nanoBanana ? "v1beta" : "v1"}/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
       headers: {
@@ -568,6 +588,7 @@ async function generateRecraftImage(
 ): Promise<Response> {
   if (!config.apiKey) throw new Error("Recraft API key is required");
   const model = request.model ?? config.model ?? "";
+  const vector = model.endsWith("_vector");
   const started = Date.now();
   const response = await fetch(
     "https://external.api.recraft.ai/v1/images/generations",
@@ -580,6 +601,7 @@ async function generateRecraftImage(
       body: JSON.stringify({
         prompt: imagePrompt(request),
         model,
+        ...(!vector && { image_format: "png" }),
         response_format: "b64_json",
       }),
     }
@@ -596,7 +618,11 @@ async function generateRecraftImage(
   const media: GeneratedImage[] = [];
   for (const item of payload.data ?? []) {
     if (item.b64_json)
-      media.push({ type: "image", mimeType: "image/png", data: item.b64_json });
+      media.push({
+        type: "image",
+        mimeType: vector ? "image/svg+xml" : "image/png",
+        data: item.b64_json,
+      });
     else if (item.url) media.push(await fetchImageAsBase64(item.url));
   }
   if (!media.length) throw new Error("Recraft returned no generated image");
@@ -1019,9 +1045,9 @@ const ELEVENLABS_CENTS_PER_1K: Record<string, number> = {
 };
 
 /**
- * ElevenLabs text-to-speech (synchronous). The prompt is the text to speak; the
- * response body is raw MP3 audio. Billed per character ($0.08/1k for
- * multilingual models, $0.04/1k for flash). A default public voice is used.
+ * ElevenLabs returns MP3 bytes for speech, sound effects, and music. Speech
+ * uses the default public voice and character pricing. Effects and music use
+ * the model's per-minute rate and the estimated duration of the returned MP3.
  * @see https://elevenlabs.io/docs/api-reference/text-to-speech/convert
  */
 async function generateElevenLabsAudio(
@@ -1029,36 +1055,66 @@ async function generateElevenLabsAudio(
   config: Config
 ): Promise<Response> {
   if (!config.apiKey) throw new Error("ElevenLabs API key is required");
-  const model = request.model ?? config.model ?? "eleven_multilingual_v2";
+  const out = request.expectsMediaOutput;
+  const model =
+    request.model ??
+    config.model ??
+    (out?.music ? "music_v2_5" : "eleven_multilingual_v2");
+  const caps = getModelCapabilities(model);
+  const audioKind = caps.musicOutput
+    ? "music"
+    : caps.audioOutput
+      ? "audio"
+      : "voice";
+  if (
+    (out?.music && audioKind !== "music") ||
+    (out?.voice && audioKind !== "voice") ||
+    (out?.audio && audioKind === "music")
+  )
+    throw new Error(
+      `Model ${model} does not support the requested audio output kind`
+    );
   const text = imagePrompt(request);
+  const path =
+    audioKind === "music"
+      ? "music"
+      : audioKind === "audio"
+        ? "sound-generation"
+        : `text-to-speech/${ELEVENLABS_DEFAULT_VOICE}`;
+  // Request a fixed bitrate on duration-priced paths to estimate the returned track length.
+  const query = audioKind === "voice" ? "" : "?output_format=mp3_44100_128";
   const started = Date.now();
-  const response = await fetch(
-    `https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_DEFAULT_VOICE}`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "xi-api-key": config.apiKey,
-      },
-      body: JSON.stringify({ text, model_id: model }),
-    }
-  );
+  const response = await fetch(`https://api.elevenlabs.io/v1/${path}${query}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "xi-api-key": config.apiKey,
+    },
+    body: JSON.stringify(
+      audioKind === "music"
+        ? { prompt: text, model_id: model }
+        : { text, model_id: model }
+    ),
+  });
   if (!response.ok) {
     const detail = await response.text();
     throw new Error(
       `ElevenLabs audio generation failed: ${detail || response.status}`
     );
   }
-  // Response is binary audio, not JSON.
-  const data = Buffer.from(await response.arrayBuffer()).toString("base64");
-  if (!data) throw new Error("ElevenLabs returned no audio");
-  const centsPer1k = ELEVENLABS_CENTS_PER_1K[model] ?? 8;
-  const billedCostCents = (text.length / 1000) * centsPer1k;
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length) throw new Error("ElevenLabs returned no audio");
+  const data = bytes.toString("base64");
+  const billedCostCents =
+    audioKind === "voice"
+      ? (text.length / 1000) * (ELEVENLABS_CENTS_PER_1K[model] ?? 8)
+      : (bytes.length / 16000 / 60) *
+        (getModelPricing(model, { provider: "elevenlabs" }).audioOutput ?? 0);
   return mediaResponse(
     "elevenlabs",
     model,
     started,
-    [{ type: "audio", mimeType: "audio/mpeg", data }],
+    [{ type: "audio", audioKind, mimeType: "audio/mpeg", data }],
     billedCostCents
   );
 }

@@ -1,0 +1,196 @@
+diff --git a/dist/routes/ai.js b/dist/routes/ai.js
+--- a/dist/routes/ai.js
++++ b/dist/routes/ai.js
+@@ -8,8 +8,8 @@
+ import { zValidator } from "@hono/zod-validator";
+ import { eq, and, sql } from "drizzle-orm";
+ import { aiParamSchema } from "../schemas/index.js";
+-import { successResponse, errorResponse, } from "@sudobility/shapeshyft_engine/types";
+-import { ApiHelper, estimateResponseCost, getFailedInvocationUsage, extractMediaFromInput, convertAllMediaIfNeeded, validateMediaCapabilities, validateWhisperRequest, isTranscriptionModel, getProviderForModel, extractReservedFields, resolveMaxOutputTokens, resolveProviderOverride, buildProviderRequest, } from "@sudobility/shapeshyft_engine";
++import { successResponse, errorResponse, detectRequiredCapabilities, } from "@sudobility/shapeshyft_engine/types";
++import { ApiHelper, estimateResponseCost, getFailedInvocationUsage, extractMediaFromInput, convertAllMediaIfNeeded, validateMediaCapabilities, validateWhisperRequest, isTranscriptionModel, getProviderForModel, getModelCapabilities, extractReservedFields, resolveMaxOutputTokens, resolveProviderOverride, buildProviderRequest, } from "@sudobility/shapeshyft_engine";
+ import { EntitlementHelper, RateLimitChecker, } from "@sudobility/ratelimit_service";
+ import { SubscriptionHelper } from "@sudobility/subscription_service";
+ import { toMicroCents } from "../lib/money.js";
+@@ -429,7 +429,7 @@
+             return { ok: false, status: 400, error: ceiling.error };
+         }
+         // Extract media from input data (after removing reserved fields)
+-        const extractionResult = extractMediaFromInput(inputWithoutReserved);
++        const extractionResult = extractMediaFromInput(inputWithoutReserved, endpoint.input_schema);
+         if (extractionResult.error) {
+             return { ok: false, status: 400, error: extractionResult.error };
+         }
+@@ -448,14 +448,29 @@
+             }
+         }
+         // Validate media capabilities if media was extracted
+-        if (media.length > 0 && model) {
++        const declared = detectRequiredCapabilities(null, endpoint.output_schema, false);
++        const configured = endpoint.expects_media_output;
++        const output = configured ??
++            (declared.voiceOutput || declared.musicOutput || declared.audioOutput
++                ? {
++                    voice: declared.voiceOutput,
++                    music: declared.musicOutput,
++                    audio: declared.audioOutput,
++                }
++                : undefined);
++        if (model &&
++            (media.length > 0 || output?.voice || output?.music || output?.audio)) {
+             const validation = validateMediaCapabilities({
+                 model,
+                 provider,
+                 inputMedia: media,
+                 expectsOutput: {
+-                // For now, we don't have explicit output config in endpoints
+-                // This can be extended when we add output media support
++                    voice: output?.voice,
++                    audio: output?.audio &&
++                        !(configured?.audio &&
++                            !declared.audioOutput &&
++                            getModelCapabilities(model).voiceOutput),
++                    music: output?.music,
+                 },
+             });
+             if (!validation.valid) {
+@@ -483,8 +498,6 @@
+             context: contextOverride ?? endpoint.context,
+             provider,
+         });
+-        // Parse media output configuration from endpoint
+-        const expectsMediaOutput = endpoint.expects_media_output;
+         return {
+             ok: true,
+             prompts,
+@@ -497,7 +510,7 @@
+                 },
+                 model,
+                 media: media.length > 0 ? media : undefined,
+-                expectsMediaOutput: expectsMediaOutput ?? undefined,
++                expectsMediaOutput: output ?? undefined,
+                 webSearch: resolveWebSearch(endpoint.web_search ?? false, webSearchPreference),
+                 // null means the endpoint opted out of runaway protection; the providers
+                 // treat undefined as "no limit".
+diff --git a/dist/schemas/index.d.ts b/dist/schemas/index.d.ts
+--- a/dist/schemas/index.d.ts
++++ b/dist/schemas/index.d.ts
+@@ -130,14 +130,20 @@
+ export declare const ipAllowlistSchema: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString, "many">>>;
+ export declare const mediaOutputConfigSchema: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+     audio: z.ZodOptional<z.ZodBoolean>;
++    voice: z.ZodOptional<z.ZodBoolean>;
++    music: z.ZodOptional<z.ZodBoolean>;
+     image: z.ZodOptional<z.ZodBoolean>;
+     video: z.ZodOptional<z.ZodBoolean>;
+ }, "strip", z.ZodTypeAny, {
+     audio?: boolean | undefined;
++    voice?: boolean | undefined;
++    music?: boolean | undefined;
+     image?: boolean | undefined;
+     video?: boolean | undefined;
+ }, {
+     audio?: boolean | undefined;
++    voice?: boolean | undefined;
++    music?: boolean | undefined;
+     image?: boolean | undefined;
+     video?: boolean | undefined;
+ }>>>;
+@@ -153,14 +159,20 @@
+     context: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+     expects_media_output: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+         audio: z.ZodOptional<z.ZodBoolean>;
++        voice: z.ZodOptional<z.ZodBoolean>;
++        music: z.ZodOptional<z.ZodBoolean>;
+         image: z.ZodOptional<z.ZodBoolean>;
+         video: z.ZodOptional<z.ZodBoolean>;
+     }, "strip", z.ZodTypeAny, {
+         audio?: boolean | undefined;
+-        image?: boolean | undefined;
+-        video?: boolean | undefined;
+-    }, {
+-        audio?: boolean | undefined;
++        voice?: boolean | undefined;
++        music?: boolean | undefined;
++        image?: boolean | undefined;
++        video?: boolean | undefined;
++    }, {
++        audio?: boolean | undefined;
++        voice?: boolean | undefined;
++        music?: boolean | undefined;
+         image?: boolean | undefined;
+         video?: boolean | undefined;
+     }>>>;
+@@ -196,6 +208,8 @@
+     context?: string | null | undefined;
+     expects_media_output?: {
+         audio?: boolean | undefined;
++        voice?: boolean | undefined;
++        music?: boolean | undefined;
+         image?: boolean | undefined;
+         video?: boolean | undefined;
+     } | null | undefined;
+@@ -213,6 +227,8 @@
+     context?: string | null | undefined;
+     expects_media_output?: {
+         audio?: boolean | undefined;
++        voice?: boolean | undefined;
++        music?: boolean | undefined;
+         image?: boolean | undefined;
+         video?: boolean | undefined;
+     } | null | undefined;
+@@ -235,14 +251,20 @@
+     ip_allowlist: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString, "many">>>;
+     expects_media_output: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+         audio: z.ZodOptional<z.ZodBoolean>;
++        voice: z.ZodOptional<z.ZodBoolean>;
++        music: z.ZodOptional<z.ZodBoolean>;
+         image: z.ZodOptional<z.ZodBoolean>;
+         video: z.ZodOptional<z.ZodBoolean>;
+     }, "strip", z.ZodTypeAny, {
+         audio?: boolean | undefined;
+-        image?: boolean | undefined;
+-        video?: boolean | undefined;
+-    }, {
+-        audio?: boolean | undefined;
++        voice?: boolean | undefined;
++        music?: boolean | undefined;
++        image?: boolean | undefined;
++        video?: boolean | undefined;
++    }, {
++        audio?: boolean | undefined;
++        voice?: boolean | undefined;
++        music?: boolean | undefined;
+         image?: boolean | undefined;
+         video?: boolean | undefined;
+     }>>>;
+@@ -266,6 +288,8 @@
+     ip_allowlist?: string[] | null | undefined;
+     expects_media_output?: {
+         audio?: boolean | undefined;
++        voice?: boolean | undefined;
++        music?: boolean | undefined;
+         image?: boolean | undefined;
+         video?: boolean | undefined;
+     } | null | undefined;
+@@ -287,6 +311,8 @@
+     ip_allowlist?: string[] | null | undefined;
+     expects_media_output?: {
+         audio?: boolean | undefined;
++        voice?: boolean | undefined;
++        music?: boolean | undefined;
+         image?: boolean | undefined;
+         video?: boolean | undefined;
+     } | null | undefined;
+diff --git a/dist/schemas/index.js b/dist/schemas/index.js
+--- a/dist/schemas/index.js
++++ b/dist/schemas/index.js
+@@ -136,6 +136,8 @@
+ export const mediaOutputConfigSchema = z
+     .object({
+     audio: z.boolean().optional(),
++    voice: z.boolean().optional(),
++    music: z.boolean().optional(),
+     image: z.boolean().optional(),
+     video: z.boolean().optional(),
+ })

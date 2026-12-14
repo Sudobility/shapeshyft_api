@@ -31,6 +31,7 @@ RUN groupadd -g 1001 appuser && \
 # because the test script is vitest, so it was deleted as dead config and this
 # line failed the image build on the next push.
 COPY package.json bun.lock* bunfig.toml* ./
+COPY patches/ ./patches/
 
 # Install dependencies. The private @sudobility registry token is a BuildKit
 # secret (never a build-arg or an image layer — the old split RUN left it in an
