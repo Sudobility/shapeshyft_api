@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 import { createTestApp, createTestRequest, testUser } from "./utils";
 import { cleanupTestUser, createTestUserWithEntity } from "./utils/test-db";
 import { initDatabase } from "../src/db";
@@ -67,6 +67,33 @@ describe("AI Routes", () => {
   });
 
   describe("GET/POST /api/v1/ai/:organizationPath/:projectName/:endpointName", () => {
+    it("sends literal text through an endpoint and returns a typed voice track", async () => {
+      const create = await createTestRequest(app, "POST", `/api/v1/entities/${entitySlug}/projects/${projectId}/endpoints`, {
+        body: {
+          endpoint_name: "narrate", display_name: "Narrate", http_method: "POST",
+          llm_key_id: keyId, model: "tts-1", instructions: "Internal instructions",
+        },
+      });
+      expect(create.ok).toBe(true);
+      const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+        expect(url).toBe("https://api.openai.com/v1/audio/speech");
+        expect(JSON.parse(String(init?.body))).toMatchObject({input: "Read me aloud", voice: "onyx"});
+        return new Response("voice", {headers: {"Content-Type":"audio/mpeg"}});
+      });
+      try {
+        const path = `/api/v1/ai/${entitySlug}/${projectName}/narrate?api_key=${projectApiKey}`;
+        const invalid = await createTestRequest(app, "POST", path, {body:{voice:"onyx"}});
+        expect(invalid.status).toBe(400);
+        expect(fetchMock).not.toHaveBeenCalled();
+        const res = await createTestRequest(app, "POST", path, {body:{text:"Read me aloud",voice:"onyx"}});
+        const json = await res.json();
+        expect(res.status, JSON.stringify(json)).toBe(200);
+        expect(json.data.generated_media[0]).toMatchObject({audioKind:"voice", mimeType:"audio/mpeg"});
+      } finally {
+        fetchMock.mockRestore();
+      }
+    });
+
     it("should return 404 for non-existent organization", async () => {
       const res = await createTestRequest(
         app,

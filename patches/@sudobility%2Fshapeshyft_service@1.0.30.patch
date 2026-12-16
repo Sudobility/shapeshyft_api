@@ -1,0 +1,231 @@
+diff --git a/dist/routes/ai.js b/dist/routes/ai.js
+--- a/dist/routes/ai.js
++++ b/dist/routes/ai.js
+@@ -9,7 +9,7 @@
+ import { eq, and, sql } from "drizzle-orm";
+ import { aiParamSchema } from "../schemas/index.js";
+ import { successResponse, errorResponse, detectRequiredCapabilities, } from "@sudobility/shapeshyft_engine/types";
+-import { ApiHelper, estimateResponseCost, getFailedInvocationUsage, extractMediaFromInput, convertAllMediaIfNeeded, validateMediaCapabilities, validateWhisperRequest, isTranscriptionModel, getProviderForModel, getModelCapabilities, extractReservedFields, resolveMaxOutputTokens, resolveProviderOverride, buildProviderRequest, } from "@sudobility/shapeshyft_engine";
++import { ApiHelper, estimateResponseCost, getFailedInvocationUsage, extractMediaFromInput, convertAllMediaIfNeeded, validateMediaCapabilities, validateWhisperRequest, isTranscriptionModel, getProviderForModel, getModelCapabilities, defaultModelFor, getAudioOperation, extractReservedFields, resolveMaxOutputTokens, resolveProviderOverride, buildProviderRequest, } from "@sudobility/shapeshyft_engine";
+ import { EntitlementHelper, RateLimitChecker, } from "@sudobility/ratelimit_service";
+ import { SubscriptionHelper } from "@sudobility/subscription_service";
+ import { toMicroCents } from "../lib/money.js";
+@@ -450,6 +450,9 @@
+         // Validate media capabilities if media was extracted
+         const declared = detectRequiredCapabilities(null, endpoint.output_schema, false);
+         const configured = endpoint.expects_media_output;
++        if (!model && getAudioOperation(provider, defaultModelFor(provider)))
++            model = defaultModelFor(provider);
++        const operation = getAudioOperation(provider, model);
+         const output = configured ??
+             (declared.voiceOutput || declared.musicOutput || declared.audioOutput
+                 ? {
+@@ -457,7 +460,51 @@
+                     music: declared.musicOutput,
+                     audio: declared.audioOutput,
+                 }
+-                : undefined);
++                : operation && operation !== "transcribe"
++                    ? { [operation]: true }
++                    : undefined);
++        const fields = cleanedInput;
++        const text = fields?.text ?? fields?.prompt;
++        const literalPrompt = operation || (provider === "elevenlabs" && typeof text === "string");
++        if (operation) {
++            if (operation === "transcribe" &&
++                (media.length !== 1 ||
++                    media[0]?.type !== "audio" ||
++                    media[0].format !== "base64" ||
++                    (media[0].audioKind && media[0].audioKind !== "voice"))) {
++                return {
++                    ok: false,
++                    status: 400,
++                    error: "Transcription requires one voice recording",
++                };
++            }
++            const edit = provider === "fal" && model?.endsWith("/audio-to-audio");
++            if (edit &&
++                (media.length !== 1 ||
++                    media[0]?.type !== "audio" ||
++                    media[0].format !== "base64" ||
++                    (media[0].audioKind && media[0].audioKind !== operation)))
++                return {
++                    ok: false,
++                    status: 400,
++                    error: "Expected one matching audio reference",
++                };
++            if (operation !== "transcribe" &&
++                ((!edit && media.length) || typeof text !== "string" || !text.trim())) {
++                return {
++                    ok: false,
++                    status: 400,
++                    error: "Invalid prompt or attachments for audio generation",
++                };
++            }
++            if (Object.entries(output ?? {}).some(([kind, enabled]) => enabled && kind !== operation)) {
++                return {
++                    ok: false,
++                    status: 400,
++                    error: "Requested output does not match the audio model",
++                };
++            }
++        }
+         if (model &&
+             (media.length > 0 || output?.voice || output?.music || output?.audio)) {
+             const validation = validateMediaCapabilities({
+@@ -477,7 +524,7 @@
+                 return { ok: false, status: 400, error: validation.errors.join("; ") };
+             }
+             // Additional Whisper validation
+-            if (isTranscriptionModel(model)) {
++            if (provider === "groq" && isTranscriptionModel(model)) {
+                 const whisperValidation = validateWhisperRequest(model, media);
+                 if (!whisperValidation.valid) {
+                     return {
+@@ -503,8 +550,18 @@
+             prompts,
+             ceilingValue: ceiling.value,
+             request: {
+-                prompt: prompts.user,
+-                systemPrompt: prompts.system,
++                prompt: literalPrompt
++                    ? typeof text === "string"
++                        ? text
++                        : ""
++                    : prompts.user,
++                voice: literalPrompt && typeof fields?.voice === "string"
++                    ? fields.voice
++                    : undefined,
++                lyrics: operation === "music" && typeof fields?.lyrics === "string"
++                    ? fields.lyrics
++                    : undefined,
++                systemPrompt: literalPrompt ? undefined : prompts.system,
+                 outputSchema: endpoint.output_schema ?? {
+                     type: "object",
+                 },
+@@ -626,7 +683,7 @@
+           extraction. That model runs on this endpoint's credential, so it must
+           belong to the same provider: any other would receive a Groq key.
+         */
+-        const extractionModel = model && isTranscriptionModel(model)
++        const extractionModel = credential.provider === "groq" && model && isTranscriptionModel(model)
+             ? (endpoint.transcription_extraction_model ?? undefined)
+             : undefined;
+         if (extractionModel &&
+diff --git a/dist/routes/providers.js b/dist/routes/providers.js
+--- a/dist/routes/providers.js
++++ b/dist/routes/providers.js
+@@ -8,7 +8,7 @@
+ import { zValidator } from "@hono/zod-validator";
+ import { z } from "zod";
+ import { successResponse, errorResponse, } from "@sudobility/shapeshyft_engine/types";
+-import { PROVIDERS, PROVIDER_MODELS, MODEL_CAPABILITIES, MODEL_PRICING, DEFAULT_MODEL_PRICING, getProviderById, } from "@sudobility/shapeshyft_engine";
++import { PROVIDERS, PROVIDER_MODELS, getAudioOperation, MODEL_CAPABILITIES, MODEL_PRICING, DEFAULT_MODEL_PRICING, getProviderById, } from "@sudobility/shapeshyft_engine";
+ export function createProvidersRouter() {
+     const providersRouter = new Hono();
+     // Schema for provider param validation
+@@ -68,6 +68,7 @@
+             // Build response with model details
+             const models = modelIds.map(modelId => ({
+                 id: modelId,
++                operation: getAudioOperation(provider, modelId),
+                 capabilities: MODEL_CAPABILITIES[modelId] ?? {},
+                 pricing: MODEL_PRICING[modelId] ?? DEFAULT_MODEL_PRICING,
+             }));
+diff --git a/dist/schema/init.js b/dist/schema/init.js
+--- a/dist/schema/init.js
++++ b/dist/schema/init.js
+@@ -21,7 +21,7 @@
+     // Create enums (if they don't exist)
+     await client.unsafe(`
+     DO $$ BEGIN
+-      CREATE TYPE ${s}.llm_provider AS ENUM ('openai', 'anthropic', 'gemini', 'mistral', 'cohere', 'groq', 'xai', 'deepseek', 'perplexity', 'lm_studio', 'jev', 'openrouter', 'bytedance', 'bfl', 'ideogram', 'recraft', 'stability', 'fal', 'leonardo', 'luma', 'alibaba', 'runway', 'kling', 'minimax', 'pika', 'elevenlabs');
++      CREATE TYPE ${s}.llm_provider AS ENUM ('openai', 'anthropic', 'gemini', 'mistral', 'cohere', 'groq', 'xai', 'deepseek', 'perplexity', 'lm_studio', 'jev', 'openrouter', 'bytedance', 'bfl', 'ideogram', 'recraft', 'stability', 'fal', 'leonardo', 'luma', 'alibaba', 'runway', 'kling', 'minimax', 'pika', 'elevenlabs', 'deepgram', 'self_hosted_audio');
+     EXCEPTION
+       WHEN duplicate_object THEN null;
+     END $$;
+@@ -118,6 +118,8 @@
+       IF NOT EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'pika' AND enumtypid = '${s}.llm_provider'::regtype) THEN
+         ALTER TYPE ${s}.llm_provider ADD VALUE 'pika';
+       END IF;
++      ALTER TYPE ${s}.llm_provider ADD VALUE IF NOT EXISTS 'deepgram';
++      ALTER TYPE ${s}.llm_provider ADD VALUE IF NOT EXISTS 'self_hosted_audio';
+       -- Add elevenlabs if not exists (audio generation: TTS)
+       IF NOT EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'elevenlabs' AND enumtypid = '${s}.llm_provider'::regtype) THEN
+         ALTER TYPE ${s}.llm_provider ADD VALUE 'elevenlabs';
+diff --git a/dist/schema/tables.d.ts b/dist/schema/tables.d.ts
+--- a/dist/schema/tables.d.ts
++++ b/dist/schema/tables.d.ts
+@@ -5,11 +5,11 @@
+  * PostgreSQL schema (`shapeshyft`, `shaperouter`).
+  */
+ import { type PgSchema } from "drizzle-orm/pg-core";
+-export declare const LLM_PROVIDER_VALUES: readonly ["openai", "anthropic", "gemini", "mistral", "cohere", "groq", "xai", "deepseek", "perplexity", "lm_studio", "jev", "openrouter", "bytedance", "bfl", "ideogram", "recraft", "stability", "fal", "leonardo", "luma", "alibaba", "runway", "kling", "minimax", "pika", "elevenlabs"];
++export declare const LLM_PROVIDER_VALUES: readonly ["openai", "anthropic", "gemini", "mistral", "cohere", "groq", "xai", "deepseek", "perplexity", "lm_studio", "jev", "openrouter", "bytedance", "bfl", "ideogram", "recraft", "stability", "fal", "leonardo", "luma", "alibaba", "runway", "kling", "minimax", "pika", "elevenlabs", "deepgram", "self_hosted_audio"];
+ export declare function createServiceTables(schema: PgSchema, opts: {
+     indexPrefix: string;
+ }): {
+-    llmProviderEnum: import("drizzle-orm/pg-core").PgEnum<["openai", "anthropic", "gemini", "mistral", "cohere", "groq", "xai", "deepseek", "perplexity", "lm_studio", "jev", "openrouter", "bytedance", "bfl", "ideogram", "recraft", "stability", "fal", "leonardo", "luma", "alibaba", "runway", "kling", "minimax", "pika", "elevenlabs"]>;
++    llmProviderEnum: import("drizzle-orm/pg-core").PgEnum<["openai", "anthropic", "gemini", "mistral", "cohere", "groq", "xai", "deepseek", "perplexity", "lm_studio", "jev", "openrouter", "bytedance", "bfl", "ideogram", "recraft", "stability", "fal", "leonardo", "luma", "alibaba", "runway", "kling", "minimax", "pika", "elevenlabs", "deepgram", "self_hosted_audio"]>;
+     httpMethodEnum: import("drizzle-orm/pg-core").PgEnum<["GET", "POST"]>;
+     users: import("drizzle-orm/pg-core").PgTableWithColumns<{
+         name: "users";
+@@ -1634,14 +1634,14 @@
+                 tableName: "endpoints";
+                 dataType: "string";
+                 columnType: "PgEnumColumn";
+-                data: "openai" | "anthropic" | "gemini" | "mistral" | "cohere" | "groq" | "xai" | "deepseek" | "perplexity" | "lm_studio" | "jev" | "openrouter" | "bytedance" | "bfl" | "ideogram" | "recraft" | "stability" | "fal" | "leonardo" | "luma" | "alibaba" | "runway" | "kling" | "minimax" | "pika" | "elevenlabs";
+-                driverParam: string;
+-                notNull: false;
+-                hasDefault: false;
+-                isPrimaryKey: false;
+-                isAutoincrement: false;
+-                hasRuntimeDefault: false;
+-                enumValues: ["openai", "anthropic", "gemini", "mistral", "cohere", "groq", "xai", "deepseek", "perplexity", "lm_studio", "jev", "openrouter", "bytedance", "bfl", "ideogram", "recraft", "stability", "fal", "leonardo", "luma", "alibaba", "runway", "kling", "minimax", "pika", "elevenlabs"];
++                data: "openai" | "anthropic" | "gemini" | "mistral" | "cohere" | "groq" | "xai" | "deepseek" | "perplexity" | "lm_studio" | "jev" | "openrouter" | "bytedance" | "bfl" | "ideogram" | "recraft" | "stability" | "fal" | "leonardo" | "luma" | "alibaba" | "runway" | "kling" | "minimax" | "pika" | "elevenlabs" | "deepgram" | "self_hosted_audio";
++                driverParam: string;
++                notNull: false;
++                hasDefault: false;
++                isPrimaryKey: false;
++                isAutoincrement: false;
++                hasRuntimeDefault: false;
++                enumValues: ["openai", "anthropic", "gemini", "mistral", "cohere", "groq", "xai", "deepseek", "perplexity", "lm_studio", "jev", "openrouter", "bytedance", "bfl", "ideogram", "recraft", "stability", "fal", "leonardo", "luma", "alibaba", "runway", "kling", "minimax", "pika", "elevenlabs", "deepgram", "self_hosted_audio"];
+                 baseColumn: never;
+                 identity: undefined;
+                 generated: undefined;
+diff --git a/dist/schema/tables.js b/dist/schema/tables.js
+--- a/dist/schema/tables.js
++++ b/dist/schema/tables.js
+@@ -37,6 +37,8 @@
+     "pika",
+     // Audio-generation provider
+     "elevenlabs",
++    "deepgram",
++    "self_hosted_audio",
+ ];
+ export function createServiceTables(schema, opts) {
+     const p = opts.indexPrefix;
+diff --git a/dist/schemas/index.d.ts b/dist/schemas/index.d.ts
+--- a/dist/schemas/index.d.ts
++++ b/dist/schemas/index.d.ts
+@@ -94,7 +94,7 @@
+     projectName: string;
+     endpointName: string;
+ }>;
+-export declare const llmProviderSchema: z.ZodEnum<["openai", "anthropic", "gemini", "mistral", "cohere", "groq", "xai", "deepseek", "perplexity", "lm_studio", "jev", "openrouter", "bytedance", "bfl", "ideogram", "recraft", "stability", "fal", "leonardo", "luma", "alibaba", "runway", "kling", "minimax", "pika", "elevenlabs"]>;
++export declare const llmProviderSchema: z.ZodEnum<["openai", "anthropic", "gemini", "mistral", "cohere", "groq", "xai", "deepseek", "perplexity", "lm_studio", "jev", "openrouter", "bytedance", "bfl", "ideogram", "recraft", "stability", "fal", "leonardo", "luma", "alibaba", "runway", "kling", "minimax", "pika", "elevenlabs", "deepgram", "self_hosted_audio"]>;
+ export declare const httpMethodSchema: z.ZodEnum<["GET", "POST"]>;
+ export declare const jsonSchemaSchema: z.ZodType<Record<string, unknown>>;
+ export declare const projectCreateSchema: z.ZodObject<{
+diff --git a/dist/schemas/index.js b/dist/schemas/index.js
+--- a/dist/schemas/index.js
++++ b/dist/schemas/index.js
+@@ -92,6 +92,8 @@
+     "pika",
+     // Audio-generation provider
+     "elevenlabs",
++    "deepgram",
++    "self_hosted_audio",
+ ]);
+ export const httpMethodSchema = z.enum(["GET", "POST"]);
+ // =============================================================================

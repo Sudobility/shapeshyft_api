@@ -26,7 +26,10 @@ export const keyCreateSchema = z
   .refine(
     data => {
       // Endpoint-based providers (lm_studio) still need an endpoint URL.
-      if (data.provider === "lm_studio") {
+      if (
+        data.provider === "lm_studio" ||
+        data.provider === "self_hosted_audio"
+      ) {
         return !!data.endpoint_url;
       }
       // api_key is optional for all other providers: a key saved without one
@@ -34,7 +37,7 @@ export const keyCreateSchema = z
       return true;
     },
     {
-      message: "endpoint_url is required for lm_studio",
+      message: "endpoint_url is required for self-hosted providers",
     }
   );
 

@@ -65,6 +65,10 @@ For a speech input, declare the schema field as `{"type":"string","format":"bina
 
 For generated tracks, set `expects_media_output` to `{"voice":true}`, `{"audio":true}`, or `{"music":true}` and select a matching model. Existing TTS endpoints with `{"audio":true}` continue to produce speech. ElevenLabs responses keep the `audio/mpeg` MIME type and identify the track in `generated_media[].audioKind`.
 
+Dedicated audio models expose an `operation` on the provider catalog. For `transcribe`, send one file as an audio data URL and read `data.output.transcription` from the invocation result. For `voice`, `audio`, or `music`, supply `text` or `prompt` in the endpoint input. The model determines the output kind when the endpoint omits it. The fal audio-to-audio models also take one matching effects or music recording.
+
+For `self_hosted_audio`, bind each endpoint to the credential for its model server. Whisper uses an OpenAI-compatible transcription server serving `openai/whisper-large-v3-turbo`. Both Whisper and Kokoro-FastAPI take a base URL ending in `/v1`. ACE-Step takes the native server root and accepts optional `lyrics`. The Stable Audio 3 Small-SFX adapter calls `POST /generate` on the configured server root. The [example worker](examples/self-hosted-audio/stable_audio.py) runs in the upstream stable-audio-3 environment with FastAPI, Uvicorn and SoundFile installed.
+
 > Cohere is reached through its OpenAI-compatible Compatibility API
 > (`https://api.cohere.ai/compatibility/v1`), with structured output requested via
 > `response_format` because that API has no `tool_choice`.

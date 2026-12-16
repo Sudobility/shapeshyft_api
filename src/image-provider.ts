@@ -1,3 +1,4 @@
+import { withAudioModels } from "./audio-provider";
 import {
   createLLMProvider,
   getModelPricing,
@@ -26,6 +27,17 @@ type GeneratedImage = NonNullable<Response["generatedMedia"]>[number];
  * media providers have no non-media path, so their stub throws otherwise.
  */
 export const createImageProvider: typeof createLLMProvider = (
+  providerType,
+  config
+) => {
+  return withAudioModels(
+    createMediaProvider(providerType, config),
+    providerType,
+    config
+  );
+};
+
+const createMediaProvider: typeof createLLMProvider = (
   providerType,
   config
 ) => {
@@ -1080,7 +1092,7 @@ async function generateElevenLabsAudio(
       ? "music"
       : audioKind === "audio"
         ? "sound-generation"
-        : `text-to-speech/${ELEVENLABS_DEFAULT_VOICE}`;
+        : `text-to-speech/${encodeURIComponent(request.voice ?? ELEVENLABS_DEFAULT_VOICE)}`;
   // Request a fixed bitrate on duration-priced paths to estimate the returned track length.
   const query = audioKind === "voice" ? "" : "?output_format=mp3_44100_128";
   const started = Date.now();

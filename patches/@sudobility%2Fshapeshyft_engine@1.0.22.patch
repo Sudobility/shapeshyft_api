@@ -1,0 +1,367 @@
+diff --git a/dist/config/providers.js b/dist/config/providers.js
+--- a/dist/config/providers.js
++++ b/dist/config/providers.js
+@@ -118,6 +118,7 @@
+  * @see https://docs.typesafe.ai/api.md
+  * @see https://docs.typesafe.ai/primitives.md
+  */
++import { AUDIO_OPERATIONS } from "../types/index.js";
+ // =============================================================================
+ // Provider Configuration
+ // =============================================================================
+@@ -325,6 +326,22 @@
+         requiresEndpointUrl: false,
+     },
+     {
++        id: "deepgram",
++        name: "Deepgram",
++        description: "File transcription and speech synthesis",
++        allowsCustomModel: false,
++        defaultModel: "nova-3",
++        requiresEndpointUrl: false,
++    },
++    {
++        id: "self_hosted_audio",
++        name: "Self-hosted audio",
++        description: "Model server at the configured endpoint URL",
++        allowsCustomModel: false,
++        defaultModel: "openai/whisper-large-v3-turbo",
++        requiresEndpointUrl: true,
++    },
++    {
+         id: "elevenlabs",
+         name: "ElevenLabs",
+         description: "Speech synthesis, sound effects, and music generation",
+@@ -338,6 +355,7 @@
+ // =============================================================================
+ export const PROVIDER_MODELS = {
+     openai: [
++        ...Object.keys(AUDIO_OPERATIONS.openai ?? {}),
+         "gpt-6.3-astra",
+         // GPT-5.6 family (July 2026) - 1.05M context
+         "gpt-5.6-sol",
+@@ -380,6 +398,7 @@
+         "claude-sonnet-4-5-20250929",
+     ],
+     gemini: [
++        ...Object.keys(AUDIO_OPERATIONS.gemini ?? {}),
+         // Gemini 3 series (stable)
+         "gemini-3.7-flash",
+         "gemini-3.6-flash",
+@@ -406,6 +425,7 @@
+         "veo-3.1-lite-generate-preview",
+     ],
+     mistral: [
++        ...Object.keys(AUDIO_OPERATIONS.mistral ?? {}),
+         "mistral-large-latest",
+         "mistral-large-2512",
+         "mistral-medium-latest",
+@@ -569,6 +589,7 @@
+     // fal.ai aggregator -- https://fal.ai/models. Suggestions only; any fal
+     // `owner/app[/path]` id is accepted (allowsCustomModel).
+     fal: [
++        ...Object.keys(AUDIO_OPERATIONS.fal ?? {}),
+         "fal-ai/flux/dev",
+         "fal-ai/flux/schnell",
+         "fal-ai/flux-pro/v1.1",
+@@ -606,7 +627,10 @@
+     // (allowsCustomModel); these are suggestions pulled live from its catalog.
+     pika: ["pika/pika-2.5/text-to-video", "pika/pika-2.5/image-to-video"],
+     // ElevenLabs text-to-speech -- https://elevenlabs.io/docs
++    deepgram: Object.keys(AUDIO_OPERATIONS.deepgram ?? {}),
++    self_hosted_audio: Object.keys(AUDIO_OPERATIONS.self_hosted_audio ?? {}),
+     elevenlabs: [
++        ...Object.keys(AUDIO_OPERATIONS.elevenlabs ?? {}),
+         "music_v2_5",
+         "eleven_text_to_sound_v3",
+         "eleven_multilingual_v2",
+@@ -2422,6 +2446,68 @@
+     "T2V-01": { input: 0, output: 0 },
+ };
+ // Default pricing for unknown models
++for (const models of Object.values(AUDIO_OPERATIONS)) {
++    for (const [id, operation] of Object.entries(models)) {
++        MODEL_CAPABILITIES[id] = {
++            voiceInput: operation === "transcribe",
++            voiceOutput: operation === "voice",
++            audioOutput: operation === "audio",
++            musicOutput: operation === "music",
++            musicInput: operation === "music" && id.endsWith("/audio-to-audio"),
++            audioInput: operation === "audio" && id.endsWith("/audio-to-audio"),
++            imageOutput: false,
++            videoOutput: false,
++            visionInput: false,
++            videoInput: false,
++        };
++    }
++}
++for (const [id, requestFee] of Object.entries({
++    "fal-ai/stable-audio-3/small/sfx/audio-to-audio": 2.4,
++    "fal-ai/stable-audio-3/small/music/audio-to-audio": 2.48,
++    "fal-ai/stable-audio-3/small/music/text-to-audio": 2.17,
++    "lyria-3.5": 8,
++    "lyria-3-clip-preview": 4,
++    "fal-ai/stable-audio-3/small/sfx/text-to-audio": 2.06,
++    "fal-ai/stable-audio-3/small/music/base/text-to-audio": 2.81,
++}))
++    MODEL_PRICING[id] = { input: 0, output: 0, requestFee };
++for (const id of Object.keys(AUDIO_OPERATIONS.self_hosted_audio ?? {})) {
++    MODEL_PRICING[id] = { input: 0, output: 0 };
++}
++for (const [id, audioInput] of Object.entries({
++    "nova-3": 0.52,
++    scribe_v2: 22 / 60,
++    "voxtral-mini-transcribe-3-0": 0.35,
++    "gpt-transcribe": 0.45,
++    "whisper-1": 0.6,
++    "gpt-4o-transcribe": 0.6,
++    "gpt-4o-mini-transcribe": 0.3,
++}))
++    MODEL_PRICING[id] = { input: 0, output: 0, audioInput };
++Object.assign(MODEL_PRICING, {
++    "gpt-4o-transcribe": {
++        input: 250,
++        output: 1000,
++        audioTokenInput: 600,
++        audioInput: 0.6,
++    },
++    "gpt-4o-mini-transcribe": {
++        input: 125,
++        output: 500,
++        audioTokenInput: 300,
++        audioInput: 0.3,
++    },
++    "gemini-3.8-flash-tts": { input: 50, output: 900 },
++    "gpt-4o-mini-tts": { input: 60, output: 1200, audioOutput: 1.5 },
++});
++for (const [id, characterInputPerThousand] of Object.entries({
++    "tts-1": 1.5,
++    "tts-1-hd": 3,
++    "aura-2-thalia-en": 3,
++    "voxtral-mini-tts-3-0": 1.3,
++}))
++    MODEL_PRICING[id] = { input: 0, output: 0, characterInputPerThousand };
+ export const DEFAULT_MODEL_PRICING = { input: 100, output: 300 };
+ // =============================================================================
+ // Helper Functions
+diff --git a/dist/core/endpoints.js b/dist/core/endpoints.js
+--- a/dist/core/endpoints.js
++++ b/dist/core/endpoints.js
+@@ -52,6 +52,8 @@
+     minimax: "https://api.minimax.io/v1/video_generation",
+     pika: "https://api.dev.pika.art/v1/media/{model}",
+     // Audio-generation provider (text-to-speech).
++    deepgram: "https://api.deepgram.com/v1/listen",
++    self_hosted_audio: "",
+     elevenlabs: "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+ };
+ /** The `anthropic-version` header the Messages API requires. */
+diff --git a/dist/core/request.js b/dist/core/request.js
+--- a/dist/core/request.js
++++ b/dist/core/request.js
+@@ -4,6 +4,7 @@
+  * body of the exact call invoke makes, for a caller holding its own provider
+  * key. The key is never part of it.
+  */
++import { getAudioOperation } from "../types/index.js";
+ import { getProviderById } from "../config/providers.js";
+ import { isTranscriptionModel } from "../lib/capability-validator.js";
+ import { ANTHROPIC_VERSION, PROVIDER_ENDPOINTS } from "./endpoints.js";
+@@ -37,6 +38,8 @@
+     if (!model) {
+         throw new Error(`No default model for provider "${provider}"`);
+     }
++    if (getAudioOperation(provider, model))
++        throw new Error("Provider request preview is unavailable for dedicated audio models");
+     const bodyInput = { ...input, model };
+     if (provider === "anthropic") {
+         return {
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -19,6 +19,7 @@
+ export * from "./lib/cost-estimation.js";
+ export * from "./services/llm/extract-json.js";
+ export * from "./config/providers.js";
++export { getAudioOperation, type AudioOperation } from "./types/index.js";
+ export * from "./lib/prompt-builder.js";
+ export * from "./lib/api-helper.js";
+ export * from "./lib/media-constants.js";
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -19,6 +19,7 @@
+ export * from "./lib/cost-estimation.js";
+ export * from "./services/llm/extract-json.js";
+ export * from "./config/providers.js";
++export { getAudioOperation } from "./types/index.js";
+ export * from "./lib/prompt-builder.js";
+ export * from "./lib/api-helper.js";
+ export * from "./lib/media-constants.js";
+diff --git a/dist/services/llm/index.js b/dist/services/llm/index.js
+--- a/dist/services/llm/index.js
++++ b/dist/services/llm/index.js
+@@ -87,6 +87,8 @@
+         case "kling":
+         case "minimax":
+         case "pika":
++        case "deepgram":
++        case "self_hosted_audio":
+         case "elevenlabs":
+             return new MediaOnlyProvider(providerType);
+         default:
+diff --git a/dist/services/llm/types.d.ts b/dist/services/llm/types.d.ts
+--- a/dist/services/llm/types.d.ts
++++ b/dist/services/llm/types.d.ts
+@@ -13,6 +13,8 @@
+  */
+ interface LLMRequestBase {
+     prompt: string;
++    voice?: string;
++    lyrics?: string;
+     systemPrompt?: string;
+     outputSchema: JsonSchema;
+     model?: string;
+diff --git a/dist/types/index.d.ts b/dist/types/index.d.ts
+--- a/dist/types/index.d.ts
++++ b/dist/types/index.d.ts
+@@ -6,7 +6,7 @@
+  */
+ export type { ApiResponse, BaseResponse, NetworkClient, Optional, PaginatedResponse, PaginationInfo, PaginationOptions, } from "@sudobility/types";
+ import type { Optional, BaseResponse } from "@sudobility/types";
+-export type LlmProvider = "openai" | "anthropic" | "gemini" | "mistral" | "cohere" | "groq" | "xai" | "deepseek" | "perplexity" | "lm_studio" | "jev" | "openrouter" | "bytedance" | "bfl" | "ideogram" | "recraft" | "stability" | "fal" | "leonardo" | "luma" | "alibaba" | "runway" | "kling" | "minimax" | "pika" | "elevenlabs";
++export type LlmProvider = "openai" | "anthropic" | "gemini" | "mistral" | "cohere" | "groq" | "xai" | "deepseek" | "perplexity" | "lm_studio" | "jev" | "openrouter" | "bytedance" | "bfl" | "ideogram" | "recraft" | "stability" | "fal" | "leonardo" | "luma" | "alibaba" | "runway" | "kling" | "minimax" | "pika" | "elevenlabs" | "deepgram" | "self_hosted_audio";
+ export type HttpMethod = "GET" | "POST";
+ /**
+  * Media type for multimodal content
+@@ -139,6 +139,9 @@
+  * Note: `lm_studio` has an empty list because it accepts arbitrary
+  * user-supplied model names (any string is valid).
+  */
++export type AudioOperation = "transcribe" | "voice" | "audio" | "music";
++export declare const AUDIO_OPERATIONS: Partial<Record<LlmProvider, Record<string, AudioOperation>>>;
++export declare function getAudioOperation(provider: LlmProvider, model?: string): AudioOperation | undefined;
+ export declare const PROVIDER_MODELS: Record<LlmProvider, readonly string[]>;
+ /**
+  * Check whether a model ID is valid for the given provider.
+@@ -252,6 +255,8 @@
+  * Video costs: per minute
+  */
+ export interface ModelPricing {
++    /** Cents per thousand input characters for speech synthesis. */
++    characterInputPerThousand?: number;
+     input: number;
+     output: number;
+     imageInput?: number;
+@@ -993,6 +998,7 @@
+  * Model information with capabilities and pricing
+  */
+ export interface ModelInfo {
++    operation?: AudioOperation;
+     id: string;
+     capabilities: ModelCapabilities;
+     pricing: ModelPricing;
+diff --git a/dist/types/index.js b/dist/types/index.js
+--- a/dist/types/index.js
++++ b/dist/types/index.js
+@@ -32,16 +32,58 @@
+     "minimax",
+     "pika",
+     "elevenlabs",
++    "deepgram",
++    "self_hosted_audio",
+ ];
+-/**
+- * Mapping of each LLM provider to its known valid model IDs.
+- * Useful for both server-side validation and client-side form validation.
+- *
+- * Note: `lm_studio` has an empty list because it accepts arbitrary
+- * user-supplied model names (any string is valid).
+- */
++export const AUDIO_OPERATIONS = {
++    openai: {
++        "gpt-transcribe": "transcribe",
++        "gpt-4o-transcribe": "transcribe",
++        "gpt-4o-mini-transcribe": "transcribe",
++        "whisper-1": "transcribe",
++        "gpt-4o-mini-tts": "voice",
++        "tts-1": "voice",
++        "tts-1-hd": "voice",
++    },
++    mistral: {
++        "voxtral-mini-transcribe-3-0": "transcribe",
++        "voxtral-mini-tts-3-0": "voice",
++    },
++    elevenlabs: {
++        scribe_v2: "transcribe",
++    },
++    deepgram: {
++        "nova-3": "transcribe",
++        "aura-2-thalia-en": "voice",
++    },
++    gemini: {
++        "lyria-3.5": "music",
++        "lyria-3-clip-preview": "music",
++        "gemini-3.8-flash-tts": "voice",
++    },
++    fal: {
++        "fal-ai/stable-audio-3/small/sfx/audio-to-audio": "audio",
++        "fal-ai/stable-audio-3/small/music/audio-to-audio": "music",
++        "fal-ai/stable-audio-3/small/music/text-to-audio": "music",
++        "fal-ai/stable-audio-3/small/sfx/text-to-audio": "audio",
++        "fal-ai/stable-audio-3/small/music/base/text-to-audio": "music",
++    },
++    self_hosted_audio: {
++        "openai/whisper-large-v3-turbo": "transcribe",
++        "hexgrad/Kokoro-82M": "voice",
++        "stabilityai/stable-audio-3-small-sfx": "audio",
++        "acestep-v15-turbo": "music",
++    },
++};
++export function getAudioOperation(provider, model) {
++    const models = AUDIO_OPERATIONS[provider];
++    return models && model && Object.hasOwn(models, model)
++        ? models[model]
++        : undefined;
++}
+ export const PROVIDER_MODELS = {
+     openai: [
++        ...Object.keys(AUDIO_OPERATIONS.openai ?? {}),
+         "gpt-6.3-astra",
+         "gpt-image-2.6-sunburst",
+         "gpt-image-2.6-flare",
+@@ -77,6 +119,7 @@
+         "claude-sonnet-4-5-20250929",
+     ],
+     gemini: [
++        ...Object.keys(AUDIO_OPERATIONS.gemini ?? {}),
+         "gemini-3.7-flash",
+         "gemini-3.6-flash",
+         "gemini-3.5-flash",
+@@ -98,6 +141,7 @@
+         "veo-3.1-lite-generate-preview",
+     ],
+     mistral: [
++        ...Object.keys(AUDIO_OPERATIONS.mistral ?? {}),
+         "mistral-large-latest",
+         "mistral-large-2512",
+         "mistral-medium-latest",
+@@ -200,6 +244,7 @@
+     ],
+     // fal.ai aggregator -- any `owner/app[/path]` id (allowsCustomModel).
+     fal: [
++        ...Object.keys(AUDIO_OPERATIONS.fal ?? {}),
+         "fal-ai/flux/dev",
+         "fal-ai/flux/schnell",
+         "fal-ai/flux-pro/v1.1",
+@@ -238,7 +283,10 @@
+         "pika/pika-2.5/text-to-video",
+         "pika/pika-2.5/image-to-video",
+     ],
++    deepgram: Object.keys(AUDIO_OPERATIONS.deepgram ?? {}),
++    self_hosted_audio: Object.keys(AUDIO_OPERATIONS.self_hosted_audio ?? {}),
+     elevenlabs: [
++        ...Object.keys(AUDIO_OPERATIONS.elevenlabs ?? {}),
+         "music_v2_5",
+         "eleven_text_to_sound_v3",
+         "eleven_multilingual_v2",

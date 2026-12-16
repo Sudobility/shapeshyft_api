@@ -21,7 +21,10 @@ export const siteKeyCreateSchema = z
   .refine(
     data => {
       // For API-based providers, api_key is required
-      if (data.provider !== "lm_studio") {
+      if (
+        data.provider !== "lm_studio" &&
+        data.provider !== "self_hosted_audio"
+      ) {
         return !!data.api_key;
       }
       // For lm_studio, endpoint_url is required
@@ -29,7 +32,7 @@ export const siteKeyCreateSchema = z
     },
     {
       message:
-        "api_key is required for API providers, endpoint_url is required for lm_studio",
+        "api_key is required for API providers, endpoint_url is required for self-hosted providers",
     }
   );
 
