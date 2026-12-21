@@ -21,6 +21,7 @@ import { endpointBinding } from "./schemas/endpoint-binding";
 import { createKeysRouter } from "./routes/keys";
 import { createSiteLlmKeysRouter } from "./routes/site-llm-keys";
 import providerSyncRouter from "./routes/provider-sync";
+import { sockets } from "./extension-runtime";
 import { createImageProvider } from "./image-provider";
 
 const isTestMode =
@@ -53,6 +54,7 @@ export const service = createShapeshyftService({
   getPeerAddress: readPeerAddress,
   endpointBinding,
   createProvider: createImageProvider,
+  extensionDispatcher: sockets,
   revenueCatApiKey: env.get("REVENUECAT_API_KEY"),
 });
 

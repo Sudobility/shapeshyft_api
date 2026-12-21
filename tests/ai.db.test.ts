@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vites
 import { createTestApp, createTestRequest, testUser } from "./utils";
 import { cleanupTestUser, createTestUserWithEntity } from "./utils/test-db";
 import { initDatabase } from "../src/db";
+import { sockets } from "../src/extension-runtime";
 import type { Hono } from "hono";
 
 describe("AI Routes", () => {
@@ -67,6 +68,43 @@ describe("AI Routes", () => {
   });
 
   describe("GET/POST /api/v1/ai/:organizationPath/:projectName/:endpointName", () => {
+    it("requires project auth and dispatches a credential-free plan for a live token", async () => {
+      const created = await createTestRequest(
+        app, "POST", `/api/v1/entities/${entitySlug}/projects/${projectId}/endpoints`,
+        { body: {
+          endpoint_name: "delegated", display_name: "Delegated", http_method: "POST",
+          llm_key_id: keyId, model: "gpt-4o-mini", instructions: "Extract the product",
+          output_schema: { type: "object", properties: { product: { type: "string" } } },
+        } },
+      );
+      expect(created.ok).toBe(true);
+      const execute = vi.fn(async () => ({ content: { product: "Tea" } }));
+      const lookup = vi.spyOn(sockets, "resolve").mockReturnValue({
+        target: { kind: "cloud", provider: "openai", model: "gpt-4o-mini" }, execute,
+      });
+      const providerFetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Hosted provider must not run"));
+      try {
+        const path = `/api/v1/ai/${entitySlug}/${projectName}/delegated`;
+        const headers = { "X-ShapeShyft-Extension-Token": "a".repeat(43) };
+        const unauthorized = await createTestRequest(app, "POST", path, { headers, body: { text: "Tea" } });
+        expect(unauthorized.status).toBe(401);
+        expect(lookup).not.toHaveBeenCalled();
+        const authorized = await createTestRequest(app, "POST", path + "?api_key=" + projectApiKey, {
+          headers, body: { text: "Tea" },
+        });
+        expect(authorized.status).toBe(200);
+        expect(await authorized.json()).toMatchObject({
+          success: true, data: { output: { product: "Tea" }, usage: { estimated_cost_cents: 0 } },
+        });
+        expect(execute).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(execute.mock.calls)).not.toMatch(/sk-test-key|extractionApiKey|entityId/);
+        expect(providerFetch).not.toHaveBeenCalled();
+      } finally {
+        lookup.mockRestore();
+        providerFetch.mockRestore();
+      }
+    });
+
     it("sends literal text through an endpoint and returns a typed voice track", async () => {
       const create = await createTestRequest(app, "POST", `/api/v1/entities/${entitySlug}/projects/${projectId}/endpoints`, {
         body: {

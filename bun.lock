@@ -11,11 +11,11 @@
         "@sudobility/auth_service": "^1.1.36",
         "@sudobility/entity_service": "^1.0.56",
         "@sudobility/ratelimit_service": "^1.0.54",
-        "@sudobility/shapeshyft_engine": "^1.0.23",
-        "@sudobility/shapeshyft_service": "^1.0.31",
-        "@sudobility/shapeshyft_types": "^1.1.37",
+        "@sudobility/shapeshyft_engine": "^1.0.24",
+        "@sudobility/shapeshyft_service": "^1.0.32",
+        "@sudobility/shapeshyft_types": "^1.1.38",
         "@sudobility/subscription_service": "^1.0.38",
-        "@sudobility/types": "^1.11.2",
+        "@sudobility/types": "^1.11.3",
         "drizzle-orm": "~0.45.4",
         "firebase-admin": "~13.10.0",
         "groq-sdk": "~0.37.0",
@@ -38,6 +38,15 @@
         "prettier": "~3.9.10",
         "typescript": "~5.9.3",
         "vitest": "~4.1.12",
+      },
+    },
+    "shapeshyft_bridge": {
+      "name": "@sudobility/shapeshyft_bridge",
+      "version": "0.1.0",
+      "dependencies": {
+        "@napi-rs/keyring": "2.1.3",
+        "@sudobility/shapeshyft_engine": "1.0.23",
+        "zod": "^3.25.76",
       },
     },
   },
@@ -231,6 +240,32 @@
 
     "@js-sdsl/ordered-map": ["@js-sdsl/ordered-map@4.4.2", "", {}, "sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw=="],
 
+    "@napi-rs/keyring": ["@napi-rs/keyring@2.1.3", "", { "optionalDependencies": { "@napi-rs/keyring-darwin-arm64": "2.1.3", "@napi-rs/keyring-darwin-x64": "2.1.3", "@napi-rs/keyring-freebsd-x64": "2.1.3", "@napi-rs/keyring-linux-arm-gnueabihf": "2.1.3", "@napi-rs/keyring-linux-arm64-gnu": "2.1.3", "@napi-rs/keyring-linux-arm64-musl": "2.1.3", "@napi-rs/keyring-linux-riscv64-gnu": "2.1.3", "@napi-rs/keyring-linux-x64-gnu": "2.1.3", "@napi-rs/keyring-linux-x64-musl": "2.1.3", "@napi-rs/keyring-win32-arm64-msvc": "2.1.3", "@napi-rs/keyring-win32-ia32-msvc": "2.1.3", "@napi-rs/keyring-win32-x64-msvc": "2.1.3" } }, "sha512-9CJOMSnMnOzEpdU3bWn6IQY6frhrv3CyHAYwVgJeyoJ3o4LNB8nctAH73QFmXNY7aTFMU1tdu7oiE13r3uM5wg=="],
+
+    "@napi-rs/keyring-darwin-arm64": ["@napi-rs/keyring-darwin-arm64@2.1.3", "", { "os": "darwin", "cpu": "arm64" }, "sha512-RbSmAu6bZbcdv24GB07/zG7Tosf/+7nQwgjCahAGMHkjkNZw8Uekq/KXlCsmQrFDhyat4ezbGjQ09a0xa7wZhA=="],
+
+    "@napi-rs/keyring-darwin-x64": ["@napi-rs/keyring-darwin-x64@2.1.3", "", { "os": "darwin", "cpu": "x64" }, "sha512-X8MWJ+5cgnwkl1RplvHhLxPcc2y9OtEu1vmmqZU7/DG0DkxiXv+sWBcVu2hlhqlZmFUobfqwvp+EFtH6INVIFg=="],
+
+    "@napi-rs/keyring-freebsd-x64": ["@napi-rs/keyring-freebsd-x64@2.1.3", "", { "os": "freebsd", "cpu": "x64" }, "sha512-WYvJRT3lOGvzpX8kZQbLZsRtK5x/sH2ZEFfIrkqa0+AjVok1RATgIT8DNiYZCv7RWe1HpDYuHIHvTH9PtM5Tig=="],
+
+    "@napi-rs/keyring-linux-arm-gnueabihf": ["@napi-rs/keyring-linux-arm-gnueabihf@2.1.3", "", { "os": "linux", "cpu": "arm" }, "sha512-BGPQ/sHIv5ahIFo8rFWJxC/LiccpOz/amSunCpGz5OtF8WDdE/VIlu+0WLRCbwRHDP8tNWhhIrbNY0ArX8v86w=="],
+
+    "@napi-rs/keyring-linux-arm64-gnu": ["@napi-rs/keyring-linux-arm64-gnu@2.1.3", "", { "os": "linux", "cpu": "arm64" }, "sha512-3Vxtay5GnPukfRZKOJUyi0IMnF1dSLaHX0eLZa3oKEJGIyJ6QUQNuxFmK5hVbji4zXzl9YgJ59VxkGoB/KNWNw=="],
+
+    "@napi-rs/keyring-linux-arm64-musl": ["@napi-rs/keyring-linux-arm64-musl@2.1.3", "", { "os": "linux", "cpu": "arm64" }, "sha512-XmNtqmvnpxJ0FagGTjX0SPx+/zkg1wEGMJa8zf0Whh+k0IGG+0hRgKY1tBF+8H+W4vMODj19iRsdUszRPdE+kQ=="],
+
+    "@napi-rs/keyring-linux-riscv64-gnu": ["@napi-rs/keyring-linux-riscv64-gnu@2.1.3", "", { "os": "linux", "cpu": "none" }, "sha512-5/fIGTRtIHEa2G6baMer5E/kBx+IYRJfeub7p8eEbynBU1qV/3Ojw6L6YLdiUH9TDWlwT0GuUZXl0ltwnUstFw=="],
+
+    "@napi-rs/keyring-linux-x64-gnu": ["@napi-rs/keyring-linux-x64-gnu@2.1.3", "", { "os": "linux", "cpu": "x64" }, "sha512-kKVexSgxsH3w5AdxVLaNp3h31EY0b5V7A+HTzuymJIdfzmshxAZ6RD8B1gJNVsZVERDubumgGcBpe6LpKDmo+g=="],
+
+    "@napi-rs/keyring-linux-x64-musl": ["@napi-rs/keyring-linux-x64-musl@2.1.3", "", { "os": "linux", "cpu": "x64" }, "sha512-bN90+mdboyGbqwkTrYic90nzvGLMXWFtf2cKrfwcgSnQQ6RQLXHUYIjaoAchuHwaTyJvrGR+1Ywl5w3TV0lMUA=="],
+
+    "@napi-rs/keyring-win32-arm64-msvc": ["@napi-rs/keyring-win32-arm64-msvc@2.1.3", "", { "os": "win32", "cpu": "arm64" }, "sha512-x/kAhZ6iTOcCI+b4WDZTT27Jha226gtmYWYnFwdHJ/qDki9vZYfxCHDyRgLOB2WkiYytKCVYU1oeXywq2m+FFw=="],
+
+    "@napi-rs/keyring-win32-ia32-msvc": ["@napi-rs/keyring-win32-ia32-msvc@2.1.3", "", { "os": "win32", "cpu": "ia32" }, "sha512-VenkIfhHbCdOFwuQrN/ZGOxq4krBLP+NBUXUmT3Qm1YoU5IJUc2M5Abr3Sv4neJwqVGfW+Ho8vTl1zhEkPs6FQ=="],
+
+    "@napi-rs/keyring-win32-x64-msvc": ["@napi-rs/keyring-win32-x64-msvc@2.1.3", "", { "os": "win32", "cpu": "x64" }, "sha512-7RFxXj5lub4qW7aLYlsbbV8wnow/OPvrB7TIFI2Na7RQjYKmnGXzdB2kTKcsbSM+vcve6n9DJi1ifx/thQPFww=="],
+
     "@nodable/entities": ["@nodable/entities@3.1.0", "", {}, "sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ=="],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
@@ -299,17 +334,19 @@
 
     "@sudobility/ratelimit_service": ["@sudobility/ratelimit_service@1.0.54", "https://npm.pkg.github.com/download/@sudobility/ratelimit_service/1.0.54/35d17a3e5050a630ac896fe0979c273ab36bf276", { "peerDependencies": { "@sudobility/types": "^1.11.2", "drizzle-orm": "^0.45.0", "hono": "^4.0.0", "postgres": "^3.4.0" } }, "sha512-gujOGBgiyz6shtoj8XOfbaIabqvTNBMlU+5mvqU1qa9AS1QKLAzNmTgL6xTOytN6Ep0fwn7U1SYLUi/eO26Naw=="],
 
-    "@sudobility/shapeshyft_engine": ["@sudobility/shapeshyft_engine@1.0.23", "https://npm.pkg.github.com/download/@sudobility/shapeshyft_engine/1.0.23/3517370872e22dbf17bfe9b567d5aaaf72223469", { "dependencies": { "@sudobility/types": "^1.11.2" }, "peerDependencies": { "@anthropic-ai/sdk": "^0.39.0", "@google/generative-ai": "^0.21.0", "groq-sdk": "^0.37.0", "openai": "^4.77.0", "sharp": "^0.35.4" } }, "sha512-poqPWHZmaTGhry9qVQQ2TaBUPY/iFQtxdoTUgA6qAdP97Rqo+AYYSQQBa29N/9mpHIiidlIs6QZKMgo+ECrbkQ=="],
+    "@sudobility/shapeshyft_bridge": ["@sudobility/shapeshyft_bridge@workspace:shapeshyft_bridge"],
 
-    "@sudobility/shapeshyft_service": ["@sudobility/shapeshyft_service@1.0.31", "https://npm.pkg.github.com/download/@sudobility/shapeshyft_service/1.0.31/c1481cd52a35eed8ffe9e09c854e3447ba9bcfc7", { "dependencies": { "@hono/zod-validator": "~0.7.6", "@sudobility/shapeshyft_engine": "^1.0.23", "resend": "~6.28.0", "zod": "~3.25.76" }, "peerDependencies": { "@sudobility/auth_service": "^1.1.36", "@sudobility/entity_service": "^1.0.56", "@sudobility/ratelimit_service": "^1.0.54", "@sudobility/subscription_service": "^1.0.38", "@sudobility/types": "^1.11.2", "drizzle-orm": "^0.45.0", "firebase-admin": "^13.6.0", "hono": "^4.10.7", "postgres": "^3.4.7" } }, "sha512-iICae/IE3IC4ZO3rsVTCBNgSqwg5bWNSD2jE/nGPXaTf8w3EcS3qHnumEOpLIkDbNilXEmFiRoUK8pQ9uUmwYw=="],
+    "@sudobility/shapeshyft_engine": ["@sudobility/shapeshyft_engine@1.0.24", "https://npm.pkg.github.com/download/@sudobility/shapeshyft_engine/1.0.24/edb4d9bdf06de1f926a09706aac00edbdd6bfa45", { "dependencies": { "@sudobility/types": "^1.11.3" }, "peerDependencies": { "@anthropic-ai/sdk": "^0.39.0", "@google/generative-ai": "^0.21.0", "groq-sdk": "^0.37.0", "openai": "^4.77.0", "sharp": "^0.35.4" } }, "sha512-XYmq62TTSlROtU6Gi/JTo3ktcLRSEWfCoTKP/+vko2w/yvr7Aio4HKYDoSjEHu7/tpw9++JK0UbaxBdkBz41Zw=="],
 
-    "@sudobility/shapeshyft_types": ["@sudobility/shapeshyft_types@1.1.37", "https://npm.pkg.github.com/download/@sudobility/shapeshyft_types/1.1.37/a43bf49f87b9fbc43b5c81c3332b52462850c3dc", { "peerDependencies": { "@sudobility/shapeshyft_engine": "^1.0.23", "@sudobility/types": "^1.11.2" } }, "sha512-aoBtOdLQiL0IyPraXaOSp9rvxc/qePbmUtT3V8RmN96mciIOtmvEs6PDflQlpkwjiVGDFmKHuJDoFunc4ayGxg=="],
+    "@sudobility/shapeshyft_service": ["@sudobility/shapeshyft_service@1.0.32", "https://npm.pkg.github.com/download/@sudobility/shapeshyft_service/1.0.32/f7da9fb5df52be77d3e2a309b102ffcbe0c577f4", { "dependencies": { "@hono/zod-validator": "~0.7.6", "@sudobility/shapeshyft_engine": "^1.0.24", "resend": "~6.28.0", "zod": "~3.25.76" }, "peerDependencies": { "@sudobility/auth_service": "^1.1.36", "@sudobility/entity_service": "^1.0.56", "@sudobility/ratelimit_service": "^1.0.54", "@sudobility/subscription_service": "^1.0.38", "@sudobility/types": "^1.11.3", "drizzle-orm": "^0.45.0", "firebase-admin": "^13.6.0", "hono": "^4.10.7", "postgres": "^3.4.7" } }, "sha512-4fTDBWPY08uSB86/71GpodBpmNNJTFWVxXS8QrvBw2lWYfLB290EoUJqSL+DmlHUyvROCcL47isyXIozJ3SMHA=="],
+
+    "@sudobility/shapeshyft_types": ["@sudobility/shapeshyft_types@1.1.38", "https://npm.pkg.github.com/download/@sudobility/shapeshyft_types/1.1.38/8f11472eba21d5aa3ed122c216c02228772716ce", { "peerDependencies": { "@sudobility/shapeshyft_engine": "^1.0.24", "@sudobility/types": "^1.11.3" } }, "sha512-XnISGHglt9QoxOJpCtlljJVkyvucsWheLpUs1LFYCIwphX+MT6TExaPj4s6iKbCudje4AUBXuq5wEKVscoveXQ=="],
 
     "@sudobility/subscription_service": ["@sudobility/subscription_service@1.0.38", "https://npm.pkg.github.com/download/@sudobility/subscription_service/1.0.38/ce2b9b1f0d79d658cc2f748c51777e5f62d400cc", {}, "sha512-/+H2flK3hGG2ZDKw2niO7maVmTJqieMul66mgRaBi3N7JFl0Glr4ncgrEDIGLyTHex8DEFF//Y6ZTHIPzntgrQ=="],
 
     "@sudobility/test-db-guard": ["@sudobility/test-db-guard@1.0.3", "https://npm.pkg.github.com/download/@sudobility/test-db-guard/1.0.3/1b60364ccb30369e4ddc9a005ffdf03ea2644a65", {}, "sha512-VLYACu7PMDG4hqO9g5y/E0NOgDNS5HnG+UU/jr5Po0S5zrZv80i51rxwC2sOVX8gbyR04s632OoMULFiju4aZw=="],
 
-    "@sudobility/types": ["@sudobility/types@1.11.2", "https://npm.pkg.github.com/download/@sudobility/types/1.11.2/d6d0b1809eaca31ef737646032cc431111b58a49", {}, "sha512-gg+bPtcOGNETDt9oNdjcn7R22EfFWmRxMOhj0ADwulBJ9tJ4NaMaXkrTtkWF+figSDZqmD9a9kodgOHseq8gsQ=="],
+    "@sudobility/types": ["@sudobility/types@1.11.3", "https://npm.pkg.github.com/download/@sudobility/types/1.11.3/b7f1501bb89ffdc505bf3114e8d65b55bf8bcee8", {}, "sha512-XswVTxAzl/44OKF45ZB6HN8gEDDsxSlHIjl0feed2JhKRrDtpToHApONa81D2g3s9y5rCyR8LVCjXI3HuBeGRQ=="],
 
     "@tootallnate/once": ["@tootallnate/once@2.0.1", "", {}, "sha512-HqmEUIGRJ5fSXchkVgR5F7qn48bDBzv0kWj/Kfu5e6uci4UlEeng4331LnBkWffb++Ei3FOVLxo8JJWMFBDMeQ=="],
 
@@ -1094,6 +1131,8 @@
     "@google-cloud/storage/google-auth-library": ["google-auth-library@9.15.1", "", { "dependencies": { "base64-js": "^1.3.0", "ecdsa-sig-formatter": "^1.0.11", "gaxios": "^6.1.1", "gcp-metadata": "^6.1.0", "gtoken": "^7.0.0", "jws": "^4.0.0" } }, "sha512-Jb6Z0+nvECVz+2lzSMt9u98UsoakXxA2HGHMCxh+so3n90XgYWkq5dur19JAJV7ONiJY22yBTyJB1TSkvPq9Ng=="],
 
     "@grpc/grpc-js/@grpc/proto-loader": ["@grpc/proto-loader@0.8.1", "", { "dependencies": { "lodash.camelcase": "^4.3.0", "long": "^5.0.0", "protobufjs": "^7.5.5", "yargs": "^17.7.2" }, "bin": { "proto-loader-gen-types": "build/bin/proto-loader-gen-types.js" } }, "sha512-wtF6h+DY6M3YaDBPAmvuuA6jV8Sif9MjtOI5euKFWRgCDl5PeDpPsHR9u2l6St5ceY8AZgoNDww5+HvEsXFsGg=="],
+
+    "@sudobility/shapeshyft_bridge/@sudobility/shapeshyft_engine": ["@sudobility/shapeshyft_engine@1.0.23", "https://npm.pkg.github.com/download/@sudobility/shapeshyft_engine/1.0.23/3517370872e22dbf17bfe9b567d5aaaf72223469", { "dependencies": { "@sudobility/types": "^1.11.2" }, "peerDependencies": { "@anthropic-ai/sdk": "^0.39.0", "@google/generative-ai": "^0.21.0", "groq-sdk": "^0.37.0", "openai": "^4.77.0", "sharp": "^0.35.4" } }, "sha512-poqPWHZmaTGhry9qVQQ2TaBUPY/iFQtxdoTUgA6qAdP97Rqo+AYYSQQBa29N/9mpHIiidlIs6QZKMgo+ECrbkQ=="],
 
     "@types/jsonwebtoken/@types/node": ["@types/node@26.6.5", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-uMzsv9stDdofIZBx4UGh4Z9ZgXnGC9seRDscilBcTHAeOFk67MZg/k9bWVfO+bk4qZmG+l52hRnLwUiH2LnJTg=="],
 

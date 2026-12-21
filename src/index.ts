@@ -8,6 +8,7 @@
 import { createApiServer } from "@sudobility/shapeshyft_service";
 import { db, initDatabase } from "./db";
 import { routes } from "./service";
+import { sockets } from "./extension-runtime";
 import { env } from "./lib/env-helper";
 
 const server = createApiServer({
@@ -20,7 +21,14 @@ const server = createApiServer({
 
 void server.start();
 
-export default server.bunServer;
+export default {
+  ...server.bunServer,
+  websocket: sockets.websocket,
+  fetch(request: Request, bun: Parameters<typeof sockets.handle>[1]) {
+    const response = sockets.handle(request, bun);
+    return response === null ? server.bunServer.fetch(request, bun) : response;
+  },
+};
 
 // Export app for testing
 export const app = server.app;

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "ShapeShyft",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "description": "Use your selected AI provider with approved ShapeShyft integrations.",
+  "permissions": ["storage", "nativeMessaging"],
+  "externally_connectable": { "matches": ["https://*/*"] },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "ShapeShyft", "default_popup": "settings.html" },
+  "options_page": "settings.html"
+}

@@ -1,0 +1,234 @@
+diff --git a/dist/context.js b/dist/context.js
+--- a/dist/context.js
++++ b/dist/context.js
+@@ -22,6 +22,7 @@
+         auth: config.auth,
+         email: config.email,
+         credentials: config.credentials,
++        extensionDispatcher: config.extensionDispatcher,
+         getPeerAddress: config.getPeerAddress,
+         hooks: config.hooks ?? {},
+         logger,
+diff --git a/dist/context.d.ts b/dist/context.d.ts
+--- a/dist/context.d.ts
++++ b/dist/context.d.ts
+@@ -1,6 +1,7 @@
+ /**
+  * @fileoverview Service configuration and the context every router closes over
+  */
++import type { ExtensionDispatcher } from "./extension-dispatch.js";
+ import type { Context } from "hono";
+ import type { RateLimitsConfig } from "@sudobility/ratelimit_service";
+ import { createLLMProvider } from "@sudobility/shapeshyft_engine";
+@@ -27,6 +28,7 @@
+     auth: AuthAdapter;
+     email: EmailSender;
+     credentials: ProviderCredentialResolver;
++    extensionDispatcher?: ExtensionDispatcher;
+     /**
+      * The TCP peer address of a request, e.g.
+      * `c => getConnInfo(c).remote.address ?? null` with `getConnInfo` from
+@@ -53,6 +55,7 @@
+     auth: AuthAdapter;
+     email: EmailSender;
+     credentials: ProviderCredentialResolver;
++    extensionDispatcher?: ExtensionDispatcher;
+     getPeerAddress: (c: Context) => string | null | undefined;
+     hooks: InvokeHooks;
+     logger: Logger;
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -21,4 +21,5 @@
+ export { createFirebaseAuth, type FirebaseAuthConfig, } from "./server/firebase-auth.js";
+ export { createInvitationEmailSender, renderInvitationEmail, escapeHtml, type InvitationEmailConfig, } from "./server/invitation-email.js";
+ export { createApiServer, DEFAULT_BODY_LIMIT_BYTES, type ApiServer, type ApiServerConfig, } from "./server/api-server.js";
++export type { ExecutionPlan, ExecutionResult, ExtensionDispatcher, ExtensionSession, ExtensionTarget, } from "./extension-dispatch.js";
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/dist/extension-dispatch.d.ts b/dist/extension-dispatch.d.ts
+new file mode 100644
+--- /dev/null
++++ b/dist/extension-dispatch.d.ts
+@@ -0,0 +1,26 @@
++import type { LLMRequest, LLMResponse, LLMUsage } from "@sudobility/shapeshyft_engine";
++import type { LlmProvider } from "@sudobility/shapeshyft_engine/types";
++export type ExtensionTarget = {
++    kind: "cloud";
++    provider: LlmProvider;
++    model: string;
++} | {
++    kind: "cli";
++    provider: "claude_code" | "codex";
++    model?: string;
++};
++export type ExecutionPlan = Pick<LLMRequest, "prompt" | "systemPrompt" | "outputSchema" | "temperature" | "maxTokens" | "media" | "expectsMediaOutput" | "webSearch" | "voice" | "lyrics" | "extractionModel">;
++export type ExecutionResult = Pick<LLMResponse, "content" | "finishReason" | "generatedMedia"> & {
++    usage?: Pick<LLMUsage, "promptTokens" | "completionTokens" | "cachedInputTokens">;
++};
++export interface ExtensionSession {
++    readonly target: ExtensionTarget;
++    execute(plan: ExecutionPlan, options: {
++        signal: AbortSignal;
++        timeoutMs: number;
++    }): Promise<ExecutionResult>;
++}
++export interface ExtensionDispatcher {
++    resolve(token: string): ExtensionSession | undefined;
++}
++//# sourceMappingURL=extension-dispatch.d.ts.map
+\ No newline at end of file
+diff --git a/dist/routes/ai.js b/dist/routes/ai.js
+--- a/dist/routes/ai.js
++++ b/dist/routes/ai.js
+@@ -76,7 +76,7 @@
+         catch {
+             peer = null;
+         }
+-        return resolveAllowlistIp(peer, name => c.req.header(name));
++        return resolveAllowlistIp(peer, (name) => c.req.header(name));
+     }
+     /**
+      * Check if IP is in the allowlist
+@@ -343,6 +343,24 @@
+         // 8. A call-time provider override (`llm_provider` / `llm_model`). An
+         // invalid one fails before anything is resolved or counted.
+         const reserved = extractReservedFields(inputData);
++        if (mode === "extension") {
++            if (reserved.llmProvider !== undefined ||
++                reserved.llmModel !== undefined) {
++                return {
++                    success: false,
++                    response: c.json(errorResponse("CONFLICTING_OVERRIDE"), 400),
++                };
++            }
++            return {
++                success: true,
++                entity,
++                project,
++                endpoint,
++                credential: null,
++                override: null,
++                inputData,
++            };
++        }
+         const overrideResult = resolveProviderOverride(reserved.llmProvider, reserved.llmModel);
+         if (!overrideResult.ok) {
+             return {
+@@ -644,7 +662,116 @@
+     /**
+      * Handle AI endpoint execution - generates prompt, calls LLM, returns response
+      */
++    async function handleExtensionRequest(c, token) {
++        const start = Date.now();
++        const validated = await validateAndGetContext(c, "extension");
++        if (!validated.success)
++            return validated.response;
++        if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
++            return c.json(errorResponse("INVALID_SESSION"), 400);
++        }
++        if (!ctx.extensionDispatcher ||
++            ctx.hooks.beforeInvoke ||
++            ctx.hooks.afterInvoke) {
++            return c.json(errorResponse("EXTENSION_UNAVAILABLE"), 503);
++        }
++        const session = ctx.extensionDispatcher.resolve(token);
++        if (!session)
++            return c.json(errorResponse("INVALID_SESSION"), 400);
++        const { entity, endpoint, inputData } = validated;
++        const limit = await checkRateLimit(c, entity);
++        if (limit)
++            return limit;
++        const target = session.target;
++        const planned = await planCall(endpoint, inputData, target.kind === "cloud" ? target.provider : "openai", target.kind === "cloud" ? target.model : undefined);
++        if (!planned.ok)
++            return c.json(errorResponse(planned.error), planned.status);
++        const request = planned.request;
++        const hasMedia = Boolean(request.media?.length ||
++            Object.values(request.expectsMediaOutput ?? {}).some(Boolean));
++        if (target.kind === "cli" && (hasMedia || request.webSearch)) {
++            return c.json(errorResponse("UNSUPPORTED"), 422);
++        }
++        if (hasMedia && endpoint.output_media_format === "url") {
++            return c.json(errorResponse("UNSUPPORTED_MEDIA_URL"), 422);
++        }
++        const plan = {
++            prompt: request.prompt,
++            systemPrompt: request.systemPrompt,
++            outputSchema: request.outputSchema,
++            temperature: request.temperature,
++            maxTokens: request.maxTokens,
++            media: request.media,
++            expectsMediaOutput: request.expectsMediaOutput,
++            webSearch: request.webSearch,
++            voice: request.voice,
++            lyrics: request.lyrics,
++            extractionModel: target.kind === "cloud" &&
++                target.provider === "groq" &&
++                isTranscriptionModel(target.model)
++                ? (endpoint.transcription_extraction_model ?? undefined)
++                : undefined,
++        };
++        let result;
++        try {
++            result = await session.execute(plan, {
++                signal: c.req.raw.signal,
++                timeoutMs: hasMedia ? 900_000 : 120_000,
++            });
++        }
++        catch (error) {
++            const code = error instanceof Error ? error.message : "";
++            switch (code) {
++                case "BUSY":
++                    return c.json(errorResponse(code), 429);
++                case "TOO_LARGE":
++                    return c.json(errorResponse(code), 413);
++                case "UNSUPPORTED":
++                    return c.json(errorResponse(code), 422);
++                case "DISCONNECTED":
++                    return c.json(errorResponse(code), 503);
++                case "DEADLINE":
++                    return c.json(errorResponse(code), 504);
++                default:
++                    return c.json(errorResponse("PROVIDER_FAILED"), 502);
++            }
++        }
++        const latency = Date.now() - start;
++        const usage = result.usage;
++        await incrementCallCount(endpoint.uuid);
++        await db.insert(usageAnalytics).values({
++            endpoint_id: endpoint.uuid,
++            success: true,
++            tokens_input: usage?.promptTokens ?? 0,
++            tokens_output: usage?.completionTokens ?? 0,
++            latency_ms: latency,
++            estimated_cost_cents: 0,
++            estimated_cost_micro_cents: 0n,
++            request_metadata: {
++                execution_source: "extension",
++                provider: target.provider,
++                model: target.model,
++                usage_available: usage !== undefined,
++            },
++        });
++        return c.json(successResponse({
++            output: result.content,
++            usage: {
++                tokens_input: usage?.promptTokens ?? 0,
++                tokens_output: usage?.completionTokens ?? 0,
++                tokens_cached_input: usage?.cachedInputTokens,
++                latency_ms: latency,
++                estimated_cost_cents: 0,
++                finish_reason: result.finishReason,
++            },
++            truncated: result.finishReason === "length" ? true : undefined,
++            generated_media: result.generatedMedia,
++        }));
++    }
+     async function handleAIRequest(c) {
++        const token = c.req.header("X-ShapeShyft-Extension-Token");
++        if (token !== undefined)
++            return handleExtensionRequest(c, token);
+         const startTime = Date.now();
+         const validationResult = await validateAndGetContext(c, "invoke");
+         if (!validationResult.success) {
