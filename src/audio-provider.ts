@@ -1,1 +1,1 @@
-export { withAudioModels } from "../shapeshyft_bridge/audio-provider";
+export { withAudioModels } from "shapeshyft-bridge/audio-provider";

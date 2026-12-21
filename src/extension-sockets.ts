@@ -10,7 +10,7 @@ import type {
 import {
   createMessageChannel,
   maxFrameBytes,
-} from "../shapeshyft_bridge/protocol.js";
+} from "shapeshyft-bridge/protocol";
 
 const socketPath = "/api/v1/extension/socket";
 const heartbeatMs = 20_000;
@@ -240,7 +240,7 @@ export function extensionSockets(extensionId?: string, now = Date.now) {
         ws.data.handle = createMessageChannel(
           (message: object) => send(ws, JSON.stringify(message)),
           (message: Parameters<typeof receive>[1]) => receive(ws, message),
-          (id: string) => ws.data.jobs.has(id)
+          id => typeof id === "string" && ws.data.jobs.has(id)
         );
         ws.data.timer = setTimeout(
           () => close(ws, 1008, "Registration expired"),

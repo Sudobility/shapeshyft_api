@@ -1,1 +1,1 @@
-export { createImageProvider } from "../shapeshyft_bridge/image-provider";
+export { createImageProvider } from "shapeshyft-bridge/image-provider";

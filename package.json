@@ -56,6 +56,7 @@
     "hono": "~4.11.5",
     "openai": "~4.104.0",
     "postgres": "~3.4.9",
+    "shapeshyft-bridge": "https://codeload.github.com/Sudobility/shapeshyft_bridge/tar.gz/53b7218737484d8986fa2ebf11ab294f44e94938",
     "sharp": "~0.35.5",
     "zod": "~3.25.76"
   },
@@ -69,8 +70,5 @@
     "@sudobility/shapeshyft_engine@1.0.22": "patches/@sudobility%2Fshapeshyft_engine@1.0.22.patch",
     "@sudobility/shapeshyft_service@1.0.30": "patches/@sudobility%2Fshapeshyft_service@1.0.30.patch",
     "@sudobility/shapeshyft_service@1.0.31": "patches/@sudobility%2Fshapeshyft_service@1.0.31.patch"
-  },
-  "workspaces": [
-    "shapeshyft_bridge"
-  ]
+  }
 }
