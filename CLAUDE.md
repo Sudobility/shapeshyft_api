@@ -38,8 +38,11 @@ What is genuinely local (ShapeShyft-only) — the only code to edit here:
 
 ```
 src/
-├── index.ts                   # Entry: createApiServer(name, routes, db, initDatabase, port ?? 3000)
+├── index.ts                   # Entry: createApiServer(name, routes, db, initDatabase, port ?? 3000) + MCP mount
+├── auth.ts                    # The one createFirebaseAuth(...) instance
 ├── service.ts                 # createShapeshyftService(...) wiring + mountShapeshyftRoutes
+├── mcp/                       # MCP server: index.ts (wiring), tools/, resources, prompts
+
 ├── image-provider.ts          # Wraps createLLMProvider to add Gemini/OpenAI image output
 ├── credentials/llm-key-resolver.ts  # Provider creds from entity's llm_api_keys row
 ├── db/
@@ -107,13 +110,54 @@ bun run verify       # Pre-commit gate: typecheck + lint + test:unit
 - **Lazy Proxy connection** (`createLazyDatabase`): nothing connects at import; first
   access initializes. Intentional — lets tests/scripts import without `DATABASE_URL`.
 
+## MCP server (keep in sync with the API)
+
+This API serves its own MCP server at `/mcp` (`@sudobility/mcp_service`), wired
+in `src/mcp/index.ts` and mounted in `src/index.ts`. Each tool wraps one route
+and calls it in-process with the caller's credential, so a tool can never do
+more than the route allows. The standalone `shapeshyft_api_mcp` project is
+deprecated in favor of this.
+
+**Whenever a route is added, changed, or removed, update the MCP server in the
+same change:**
+
+- New route: add a tool for it. ShapeShyft-only routes: `src/mcp/tools/`.
+  Routes in `@sudobility/shapeshyft_service`: that package's `src/mcp/tools/`
+  (then both this API and ShapeRouter pick it up).
+- Changed path, parameters, body, or behavior: update the tool's `route`,
+  `input`, and `description`.
+- Removed route: remove its tool.
+- If the change affects how the API is used, also update
+  `src/mcp/docs-content.ts` (the MCP resources) and `skills/*/SKILL.md` (what
+  users download from `GET /mcp/plugin.zip`).
+
+`bun run test:unit` enforces the first three: `tests/unit/mcp-coverage.test.ts`
+fails when a route has no tool or a tool names a route that no longer exists.
+A route may be listed in that test's `ignore` only with a comment saying why.
+
+Other facts:
+
+- Sign-in is OAuth (`/oauth/*`, `/.well-known/oauth-*`): the MCP client sends
+  the user to `APP_URL/oauth/authorize` in the web app, which approves with the
+  user's Firebase ID token. The issued access token (`mcpat_...`) is accepted
+  by the route middleware as that user: `src/service.ts` wraps `verifyIdToken`.
+  `src/mcp/index.ts` must keep passing the *unwrapped* verifier to the approval
+  endpoint, so an MCP token cannot approve new connections.
+- API keys (`X-API-Key`, or a key as the bearer token) skip OAuth and are
+  forwarded unchanged, for headless clients.
+- OAuth state lives in `shapeshyft.mcp_oauth_{clients,requests,tokens}`, created
+  by `src/db/mcp-oauth.ts` from `initDatabase()` like every other table.
+- `GET /mcp/plugin.zip` zips `skills/` with an MCP config; `GET /mcp/info`
+  describes it for the frontend. Set `API_URL` in production so both carry the
+  public origin. The Docker image must contain `skills/` (`COPY . .` does).
+
 ## Environment
 
 Loaded via `src/lib/env-helper.ts` (`.env.local` wins over `.env`). Required:
 `DATABASE_URL`, `ENCRYPTION_KEY` (exactly 64 hex chars = 32 bytes, AES-256),
 `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY`,
 `REVENUECAT_API_KEY` (rate limiting). Optional: `SITEADMIN_EMAILS`, `RESEND_*`,
-`APP_URL`, `PORT` (default 3000; Docker uses 8020), `LM_STUDIO_TIMEOUT_MS`,
+`APP_URL` (also the MCP approval page's origin), `API_URL` (public origin, for MCP), `PORT` (default 3000; Docker uses 8020), `LM_STUDIO_TIMEOUT_MS`,
 `NODE_ENV`/`BUN_ENV` (`test` disables Firebase). Full list in `.env.example`.
 
 ## Key conventions & gotchas

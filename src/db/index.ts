@@ -13,6 +13,7 @@ import * as schema from "./schema";
 import { getRequiredEnv } from "../lib/env-helper";
 import { initLlmApiKeys } from "./llm-api-keys";
 import { initSiteLlmKeys } from "./site-llm-keys";
+import { initMcpOAuth } from "./mcp-oauth";
 
 const database = createLazyDatabase(
   () => getRequiredEnv("DATABASE_URL"),
@@ -35,6 +36,9 @@ export async function initDatabase() {
 
   // Site-wide (platform) provider keys, managed by site admins
   await initSiteLlmKeys(client);
+
+  // OAuth state for the MCP server (clients, requests, tokens)
+  await initMcpOAuth(client);
 
   console.log("Database tables initialized");
 }

@@ -7,10 +7,11 @@
 
 import type { Hono } from "hono";
 import {
-  createFirebaseAuth,
   createInvitationEmailSender,
   createShapeshyftService,
 } from "@sudobility/shapeshyft_service";
+import { firebaseAuth } from "./auth";
+import { mcp } from "./mcp";
 import { db } from "./db";
 import { serviceTables } from "./db/schema";
 import { encryption } from "./lib/encryption";
@@ -24,21 +25,17 @@ import providerSyncRouter from "./routes/provider-sync";
 import { sockets } from "./extension-runtime";
 import { createImageProvider } from "./image-provider";
 
-const isTestMode =
-  env.get("NODE_ENV") === "test" || env.get("BUN_ENV") === "test";
-
 export const service = createShapeshyftService({
   db: db as any, // drizzle instances can differ under bun link
   tables: serviceTables,
   keyPrefixes: { user: "shyft_", entity: "shyftent" },
   encryption,
-  auth: createFirebaseAuth({
-    enabled: !isTestMode,
-    projectId: env.get("FIREBASE_PROJECT_ID"),
-    clientEmail: env.get("FIREBASE_CLIENT_EMAIL"),
-    privateKey: env.get("FIREBASE_PRIVATE_KEY"),
-    siteAdminEmails: env.get("SITEADMIN_EMAILS"),
-  }),
+  auth: {
+    ...firebaseAuth,
+    // Routes also accept the MCP server's access tokens, resolved to the user
+    // who approved the connection. MCP tools reach the routes with one.
+    verifyIdToken: mcp.wrapVerifyIdToken(firebaseAuth.verifyIdToken),
+  },
   email: createInvitationEmailSender({
     productName: "ShapeShyft",
     resendApiKey: env.get("RESEND_API_KEY"),
